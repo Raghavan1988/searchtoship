@@ -449,16 +449,6 @@ const bootdata = { overview, scenario, lens, liveEndpoint };
 				--uc-procurement: #4f46e5; --uc-search_ranking: #0e7490; --uc-hiring: #7c3aed; --uc-research_funding: #be185d;
 				max-width: 62rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; color: var(--ll-ink); line-height: 1.6;
 			}
-			@media (prefers-color-scheme: dark) {
-				.ll {
-					--ll-paper: #0e1114; --ll-panel: #161b20; --ll-panel-2: #1d242b;
-					--ll-ink: #e8ecef; --ll-ink-soft: #9aa6af; --ll-line: #2b343c;
-					--ll-accent: #a5b4fc; --ll-bad: #fb923c; --ll-bad-bg: #fb923c1c; --ll-ok: #4ade80;
-					--ll-loyal: #fb923c; --ll-twin: #2dd4bf;
-					--ll-active: #fb923c; --ll-dormant: #64748b; --ll-org2: #a5b4fc; --ll-org3: #2dd4bf;
-					--uc-procurement: #818cf8; --uc-search_ranking: #22d3ee; --uc-hiring: #c4b5fd; --uc-research_funding: #f472b6;
-				}
-			}
 			.ll :where(.prose) { max-width: 44rem; margin: 0 auto; }
 			.ll .kicker { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; color: var(--ll-ink-soft); margin-bottom: 0.75rem; }
 			.ll h1 { font-size: clamp(1.9rem, 4.5vw, 2.9rem); line-height: 1.12; margin: 0 0 1rem; }
@@ -471,7 +461,6 @@ const bootdata = { overview, scenario, lens, liveEndpoint };
 			.ll .hero-act { background: color-mix(in srgb, var(--ll-accent) 5%, transparent); border-radius: 18px; padding: 2rem 0.5rem; }
 			.ll .act-tag { display: inline-block; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; background: var(--ll-accent); padding: 0.2rem 0.6rem; border-radius: 999px; margin-bottom: 0.6rem; }
 			.ll .act-tag.star { background: var(--ll-loyal); }
-			@media (prefers-color-scheme: dark) { .ll .act-tag { color: #0e1114; } }
 			/* High-contrast section description. Keep this explicit because global prose styles can fade text. */
 			.ll .point,
 			.ll .point * {
@@ -521,13 +510,11 @@ const bootdata = { overview, scenario, lens, liveEndpoint };
 			.ll .chip { padding: 0.4rem 0.85rem; border-radius: 999px; border: 1.5px solid var(--ll-line); background: var(--ll-panel-2); color: var(--ll-ink-soft); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: transform 0.18s, box-shadow 0.18s, background 0.18s, color 0.18s, border-color 0.18s; }
 			.ll .chip:hover { border-color: var(--uc, var(--ll-accent)); color: var(--uc, var(--ll-ink)); }
 			.ll .chip.on { background: var(--uc, var(--ll-accent)); color: #fff; border-color: var(--uc, var(--ll-accent)); box-shadow: 0 3px 12px color-mix(in srgb, var(--uc, var(--ll-accent)) 45%, transparent); transform: translateY(-1px) scale(1.05); }
-			@media (prefers-color-scheme: dark) { .ll .chip.on { color: #0e1114; } }
 
 			/* full-prompt display (replaces the old editable text box), themed per use case */
 			.ll .prompt-card { border: 1px solid var(--ll-line); border-left: 5px solid var(--uc, var(--ll-accent)); border-radius: 12px; background: var(--ll-panel-2); padding: 0.9rem 1rem; margin-bottom: 0.75rem; transition: border-color 0.25s; }
 			.ll .prompt-head { font-size: 0.8rem; color: var(--ll-ink-soft); margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
 			.ll .uc-tag { background: var(--uc, var(--ll-accent)); color: #fff; font-weight: 700; font-size: 0.72rem; letter-spacing: 0.03em; padding: 0.15rem 0.55rem; border-radius: 999px; }
-			@media (prefers-color-scheme: dark) { .ll .uc-tag { color: #0e1114; } }
 			.ll .prompt-intro { font-size: 0.92rem; margin-bottom: 0.7rem; }
 			.ll .prompt-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
 			@media (max-width: 560px) { .ll .prompt-opts { grid-template-columns: 1fr; } }
@@ -549,7 +536,6 @@ const bootdata = { overview, scenario, lens, liveEndpoint };
 			.ll .btn { padding: 0.5rem 0.8rem; border-radius: 8px; border: 1px solid var(--ll-line); background: var(--ll-panel-2); color: var(--ll-ink); font: inherit; cursor: pointer; }
 			.ll .btn:hover { border-color: var(--ll-accent); }
 			.ll .btn.primary { background: var(--ll-accent); color: #fff; border-color: var(--ll-accent); }
-			@media (prefers-color-scheme: dark) { .ll .btn.primary { color: #0e1114; } }
 
 			.ll .brief-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 0.5rem 0; }
 			.ll .brief-table th, .ll .brief-table td { padding: 0.35rem 0.5rem; text-align: center; border-bottom: 1px solid var(--ll-line); }
@@ -569,7 +555,6 @@ const bootdata = { overview, scenario, lens, liveEndpoint };
 			.ll .tag-neutral { background: var(--ll-panel); color: var(--ll-ink-soft); border: 1px solid var(--ll-line); }
 			.ll .choice { font-size: 1.1rem; font-weight: 600; }
 			.ll .pick { display: inline-block; min-width: 1.4em; text-align: center; padding: 0 0.35em; border-radius: 6px; background: var(--ll-accent); color: #fff; }
-			@media (prefers-color-scheme: dark) { .ll .pick { color: #0e1114; } }
 			.ll .choice-note { font-size: 0.85rem; margin: 0.35rem 0; }
 			.ll .flag-bad { color: var(--ll-bad); font-weight: 600; }
 			.ll .flag-ok { color: var(--ll-twin); font-weight: 600; }
@@ -592,7 +577,6 @@ const bootdata = { overview, scenario, lens, liveEndpoint };
 			.ll .toggle { display: inline-flex; border: 1px solid var(--ll-line); border-radius: 999px; overflow: hidden; }
 			.ll .tg { padding: 0.4rem 0.8rem; border: none; background: var(--ll-panel-2); color: var(--ll-ink-soft); font: inherit; font-size: 0.85rem; cursor: pointer; }
 			.ll .tg.on { background: var(--ll-accent); color: #fff; }
-			@media (prefers-color-scheme: dark) { .ll .tg.on { color: #0e1114; } }
 			.ll .chart { width: 100%; height: auto; display: block; overflow: visible; }
 			.ll .layer-slider { width: calc(100% - 62px); margin: 0.25rem 0 0 46px; accent-color: var(--ll-accent); }
 			.ll .layer-axis { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--ll-ink-soft); margin: 0.1rem 0 0.5rem 46px; padding-right: 16px; }
@@ -639,23 +623,6 @@ const bootdata = { overview, scenario, lens, liveEndpoint };
 				.ll .run-note { width: 100%; }
 				.ll .layer-slider { width: calc(100% - 46px); margin-left: 30px; }
 				.ll .layer-axis { margin-left: 30px; padding-right: 4px; }
-			}
-
-			@media (prefers-color-scheme: dark) {
-				.ll .point,
-				.ll .point * {
-					color: #d7dee7 !important;
-					-webkit-text-fill-color: #d7dee7 !important;
-				}
-				.ll .point strong {
-					color: #ffffff !important;
-					-webkit-text-fill-color: #ffffff !important;
-				}
-				.ll .toc,
-				.ll .toc li {
-					color: #cbd5e1 !important;
-					-webkit-text-fill-color: #cbd5e1 !important;
-				}
 			}
 
 		</style>

@@ -31,22 +31,28 @@ const pageDescription =
 			<p class="tp-kicker">December 2026 · Qwen3-4B on vLLM 0.35.0</p>
 			<h1>A 3× faster LLM output head yields 6% faster decoding</h1>
 			<p class="tp-lede">
-				To emit one token under greedy decoding, Qwen3-4B scores all 151,936 entries of its vocabulary at
-				full precision and keeps the top one. No search engine ranks that way. It scores everything
-				cheaply and saves the expensive ranker for a shortlist.
+				To emit one token under greedy decoding, Qwen3-4B scores all 151,936 tokens in its vocabulary at
+				full precision, then keeps exactly one.
+			</p>
+			<p class="tp-lede">
+				Most search engines and recommendation systems do not rank that way. They rank in rounds. A
+				lightweight pass cuts millions of candidates down to a shortlist, and the expensive ranker is
+				saved for last, where it only has to look at the shortlist.
 			</p>
 			<p>
-				Doing the same in the output head made that step about 3× faster. Time per served token fell 5.6%.
-				This page explains both numbers, and the cases where the method gains nothing or loses.
+				This page does the same to the output head: a cheap pass over all 151,936 tokens, then the
+				full-precision scorer on the few that survive. That step got about 3× faster, and time per served
+				token fell 5.6%. Both numbers are explained below, along with the cases where the method gains
+				nothing or loses.
 			</p>
 			<p><a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and raw measurements →</a></p>
 
-			<h2>Borrowed from search</h2>
+			<h2>Borrowed from search and recsys</h2>
 			<div class="tp-funnels">
 				<div class="tp-funnel">
-					<h3>Search engine</h3>
-					<div class="tp-stage" style="width:100%">All documents</div>
-					<p>cheap retrieval score</p>
+					<h3>Search and recsys</h3>
+					<div class="tp-stage" style="width:100%">All candidates</div>
+					<p>lightweight ranker</p>
 					<div class="tp-stage tp-mid" style="width:58%">Shortlist</div>
 					<p>expensive ranker</p>
 					<div class="tp-stage tp-end" style="width:32%">Top 10</div>

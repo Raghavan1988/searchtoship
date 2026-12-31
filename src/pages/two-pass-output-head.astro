@@ -4,7 +4,7 @@ import Footer from '../components/Footer.astro';
 import { SITE_TITLE } from '../consts';
 import previewImage from '../assets/two-pass-og.png';
 
-const pageTitle = 'A 3× Faster LLM Output Head Yields 6% Faster Decoding';
+const pageTitle = 'A 3× Faster LLM Output Head Yields 6% Faster Greedy Decoding';
 const raceRows = [
 	{ word: 'Paris', keep: 'winner' },
 	{ word: 'Lyon', keep: 'checked' },
@@ -29,7 +29,7 @@ const pageDescription =
 	<body>
 		<main class="tp">
 			<p class="tp-kicker">December 2026 · Qwen3-4B on vLLM 0.35.0</p>
-			<h1>A 3× faster LLM output head yields 6% faster decoding</h1>
+			<h1>A 3× faster LLM output head yields 6% faster greedy decoding</h1>
 			<p class="tp-lede">
 				To emit one token under greedy decoding, Qwen3-4B scores all 151,936 tokens in its vocabulary at
 				full precision, then keeps exactly one.

@@ -4,7 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import { defineConfig, fontProviders } from 'astro/config';
 
 export default defineConfig({
-	site: 'https://searchtoship.vercel.app',
+	site: 'https://searchtoship.ai',
 	integrations: [sitemap()],
 	fonts: [
 		{

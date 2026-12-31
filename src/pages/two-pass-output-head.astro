@@ -76,13 +76,42 @@ const pageDescription =
 				</div>
 				<p class="tp-cap">Computed live in the browser on synthetic vectors (120 candidates, 64 dimensions).</p>
 			</div>
+
+			<h2>How the Cauchy–Schwarz inequality works</h2>
 			<p>
-				The bar length comes from the Cauchy–Schwarz inequality:
+				Call the query <em>x</em>, and call what compression lost <em>e</em>. The error in the rough
+				score is their dot product, which is two lengths times the cosine of the angle between them:
 			</p>
-			<p class="tp-formula">|x·w − x·ŵ| ≤ ‖x‖ · ‖w − ŵ‖</p>
+			<p class="tp-formula">error = x·e = ‖x‖ ‖e‖ cos θ</p>
 			<p>
-				In words: the scoring error is at most the size of the query <em>x</em> times the size of what
-				compression lost. The second part is computed once, in advance, so the check is cheap.
+				A cosine is never above 1 or below −1. So the error can never be larger than the two lengths
+				multiplied. That is the Cauchy–Schwarz inequality:
+			</p>
+			<p class="tp-formula">|x·e| ≤ ‖x‖ ‖e‖</p>
+			<p><strong>Turn the arrow and try to push the exact score out of the bar.</strong></p>
+			<div class="tp-panel">
+				<div class="tp-controls">
+					<label for="tp-angle">Angle θ: <strong id="tp-angle-out">60°</strong></label>
+					<input id="tp-angle" type="range" min="0" max="180" value="60" step="1" />
+				</div>
+				<svg id="tp-cs" viewBox="0 0 340 215" role="img" aria-label="Two arrows, and the exact score inside its possible range">
+					<g class="cs-x"><line x1="170" y1="115" x2="290" y2="115"></line><path d="M302 115l-13-6v12z"></path><text x="306" y="120">x</text></g>
+					<g class="cs-e" id="tp-cs-e"><line x1="170" y1="115" x2="238" y2="115"></line><path d="M250 115l-13-6v12z"></path></g>
+					<text id="tp-cs-label" class="cs-elabel" text-anchor="middle">e</text>
+					<line class="cs-range" x1="50" y1="170" x2="290" y2="170"></line>
+					<line class="cs-mid" x1="170" y1="160" x2="170" y2="180"></line>
+					<circle id="tp-cs-dot" cy="170" r="8"></circle>
+					<text x="50" y="203" text-anchor="middle">30.3</text>
+					<text x="170" y="203" text-anchor="middle">rough: 30.8</text>
+					<text x="290" y="203" text-anchor="middle">31.3</text>
+				</svg>
+				<p class="tp-result" aria-live="polite" id="tp-cs-result"></p>
+				<p class="tp-cap">Example with ‖x‖ = 10 and ‖e‖ = 0.05, so the error is at most 0.5. Arrows are not to scale.</p>
+			</div>
+			<p>
+				Finding the real angle would take as much work as the exact score. The two lengths are cheap:
+				‖e‖ is stored in advance, and ‖x‖ is computed once per query. So the method assumes the worst
+				angle. If a candidate still loses, it can be skipped safely.
 			</p>
 
 			<h2>Why 3× becomes 6%</h2>
@@ -214,6 +243,16 @@ const pageDescription =
 	.tp-stats span { display: block; font-size: 0.82rem; line-height: 1.35; color: var(--muted); }
 	.tp-stats .bad { color: #b42318; }
 	.tp-stats .good { color: #047857; }
+	#tp-cs { display: block; width: 100%; max-width: 420px; margin: 0.5rem auto 0; }
+	#tp-cs text { font-size: 14px; fill: var(--ink); }
+	#tp-cs line { stroke-width: 3; }
+	#tp-cs .cs-x line { stroke: var(--ink); }
+	#tp-cs .cs-e line { stroke: var(--orange); }
+	#tp-cs .cs-e path { fill: var(--orange); }
+	#tp-cs .cs-elabel { fill: #a84e20; font-weight: 700; }
+	#tp-cs .cs-range { stroke: #e3a27f; stroke-width: 8; stroke-linecap: round; }
+	#tp-cs .cs-mid { stroke: var(--muted); stroke-width: 1.5; }
+	#tp-cs circle { fill: #047857; }
 	.tp .tp-cap { font-size: 0.82rem; line-height: 1.5; color: var(--muted); }
 	.tp .tp-formula { text-align: center; font-size: 1.25rem; }
 	.tp-bar { display: flex; height: 3rem; margin-top: 1rem; border-radius: 6px; overflow: hidden; background: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 7px); }
@@ -325,10 +364,26 @@ const pageDescription =
 		$('tp-result').innerHTML = `Time per token: <strong>${(15.6 + head).toFixed(1)} ms</strong>, or <strong>${(((1.4 - head) / 17) * 100).toFixed(1)}%</strong> less time.`;
 	}
 
+	function drawAngle() {
+		const deg = Number(($('tp-angle') as HTMLInputElement).value);
+		const rad = (deg * Math.PI) / 180, cos = Math.cos(rad);
+		$('tp-cs-e').setAttribute('transform', `rotate(${-deg} 170 115)`);
+		$('tp-cs-label').setAttribute('x', String(170 + 94 * cos));
+		$('tp-cs-label').setAttribute('y', String(115 - 94 * Math.sin(rad) - (deg < 15 ? 12 : -5)));
+		$('tp-cs-dot').setAttribute('cx', String(170 + 120 * cos));
+		$('tp-angle-out').textContent = `${deg}°`;
+		$('tp-angle').setAttribute('aria-valuetext', `${deg} degrees`);
+		const error = 0.5 * cos;
+		const sign = Math.abs(error) < 0.005 ? '' : error > 0 ? '+' : '−';
+		$('tp-cs-result').innerHTML = `Error: <strong>${sign}${Math.abs(error).toFixed(2)}</strong>. Exact score: <strong>${(30.8 + error).toFixed(2)}</strong>.`;
+	}
+
+	$('tp-angle').addEventListener('input', drawAngle);
 	$('tp-bits').addEventListener('input', draw);
 	$('tp-new').addEventListener('click', newQuery);
 	$('tp-speed').addEventListener('input', drawSpeed);
 	window.addEventListener('resize', draw);
 	newQuery();
+	drawAngle();
 	drawSpeed();
 </script>

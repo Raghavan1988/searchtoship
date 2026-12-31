@@ -29,6 +29,15 @@ const pageDescription =
 			</p>
 			<p><a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and raw measurements →</a></p>
 
+			<a class="tp-repro" href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search/blob/main/how-to-repro.md">
+				<span class="tp-repro-tag">Reproduce it</span>
+				<span class="tp-repro-text">
+					Every number on this page has a recorded run behind it. The guide gives the command for each
+					one, with three routes: no GPU, a local NVIDIA GPU, or a rented one.
+				</span>
+				<span class="tp-repro-link">how-to-repro.md →</span>
+			</a>
+
 			<h2>Borrowed from search</h2>
 			<div class="tp-funnels">
 				<div class="tp-funnel">
@@ -319,15 +328,6 @@ const pageDescription =
 				implementation with its losses measured next to its wins.
 			</p>
 
-			<a class="tp-repro" href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search/blob/main/how-to-repro.md">
-				<span class="tp-repro-tag">Reproduce it</span>
-				<span class="tp-repro-text">
-					Every number on this page has a recorded run behind it. The guide gives the command for each
-					one, with three routes: no GPU, a local NVIDIA GPU, or a rented one.
-				</span>
-				<span class="tp-repro-link">how-to-repro.md →</span>
-			</a>
-
 			<details>
 				<summary>Setup and fine print</summary>
 				<ul>
@@ -441,7 +441,7 @@ const pageDescription =
 	.tp td:not(:first-child) { white-space: nowrap; }
 	.tp th { line-height: 1.3; vertical-align: bottom; }
 	.tp-take { margin: 2.5rem 0 1.5rem; padding: 1rem 1.2rem; background: #f3cdb555; border-radius: 8px; }
-	.tp a.tp-repro { display: block; margin: 2.2rem 0 1.6rem; padding: 1.1rem 1.2rem; border-radius: 10px; background: var(--panel); color: #f3efe6; text-decoration: none; }
+	.tp a.tp-repro { display: block; margin: 1.6rem 0 0; padding: 1.1rem 1.2rem; border-radius: 10px; background: var(--panel); color: #f3efe6; text-decoration: none; }
 	.tp a.tp-repro:hover .tp-repro-link { text-decoration: underline; }
 	.tp a.tp-repro:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
 	.tp-repro-tag { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: #f0a37a; }

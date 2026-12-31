@@ -5,6 +5,18 @@ import { SITE_TITLE } from '../consts';
 import previewImage from '../assets/two-pass-og.png';
 
 const pageTitle = 'A 3× Faster LLM Output Head Yields 6% Faster Decoding';
+const raceRows = [
+	{ word: 'Paris', keep: 'winner' },
+	{ word: 'Lyon', keep: 'checked' },
+	{ word: 'London' },
+	{ word: 'France' },
+	{ word: 'the' },
+	{ word: 'city' },
+	{ word: 'Berlin' },
+	{ word: 'located' },
+	{ word: 'banana' },
+	{ word: '42' },
+];
 const pageDescription =
 	'Multi-pass ranking from search, applied to an LLM output head. The kernel got 3× faster and served tokens 6% faster. An interactive walkthrough with measurements from vLLM.';
 ---
@@ -28,15 +40,6 @@ const pageDescription =
 				This page explains both numbers, and the cases where the method gains nothing or loses.
 			</p>
 			<p><a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and raw measurements →</a></p>
-
-			<a class="tp-repro" href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search/blob/main/how-to-repro.md">
-				<span class="tp-repro-tag">Reproduce it</span>
-				<span class="tp-repro-text">
-					Every number on this page has a recorded run behind it. The guide gives the command for each
-					one, with three routes: no GPU, a local NVIDIA GPU, or a rented one.
-				</span>
-				<span class="tp-repro-link">how-to-repro.md →</span>
-			</a>
 
 			<h2>Borrowed from search</h2>
 			<div class="tp-funnels">
@@ -67,29 +70,41 @@ const pageDescription =
 			<p>
 				The head is a 778 MB matrix, and scoring one token means pulling all of it through the GPU. At
 				small batch sizes most of the time goes to moving those bytes. A 4-bit copy of the same matrix is
-				205 MB. Flip between the two below to see what each one reads for a single token.
+				205 MB.
+			</p>
+			<p>
+				Each bar below is the data read for one vocabulary row. A full scan reads every row whole. Two
+				passes skim a quarter of each row, then go back for the few that could still win.
 			</p>
 			<div class="tp-panel">
-				<div class="tp-toggle" role="group" aria-label="Scan type">
-					<button type="button" id="tp-full" aria-pressed="false">Full scan</button>
-					<button type="button" id="tp-twop" aria-pressed="true">Two passes</button>
+				<p class="tp-prompt">Next token after “The capital of France is”</p>
+				<div class="tp-race">
+					<span></span><h3>Full scan</h3><h3>Two passes</h3>
+					{raceRows.map((row) => (
+						<>
+							<span class="tp-r-word" id={row.keep === 'winner' ? 'tp-r-win' : undefined}>{row.word}</span>
+							<div class="tp-r-a"><i class="tp-r-full"></i></div>
+							<div class="tp-r-b"><i class="tp-r-stub"></i>{row.keep && <i class="tp-r-full"></i>}</div>
+						</>
+					))}
+					<span class="tp-r-more">…and 151,926 more rows</span>
+					<span></span>
+					<p class="tp-r-total"><b id="tp-r-ta">1.47 ms</b>778 MB read</p>
+					<p class="tp-r-total"><b id="tp-r-tb">0.43 ms</b>206 MB read</p>
 				</div>
-				<canvas id="tp-grid" role="img" aria-label="The vocabulary as 9,496 blocks. Two passes read 11 of them at full precision."></canvas>
 				<div class="tp-legend">
 					<span class="tp-l-low">4-bit read</span>
 					<span class="tp-l-check">full-precision read</span>
 				</div>
-				<div class="tp-stats" aria-live="polite">
-					<div><strong id="tp-g-blocks">–</strong><span>of 9,496 blocks at full precision</span></div>
-					<div><strong id="tp-g-mb">–</strong><span>weights read</span></div>
-					<div><strong id="tp-g-ms">–</strong><span>measured time</span></div>
+				<div class="tp-controls tp-r-play">
+					<button id="tp-r-go" type="button">Play again</button>
 				</div>
 				<p class="tp-cap">
-					One square is a block of 16 tokens. Eleven is the measured average per token. Which eleven is made up.
+					Ten made-up rows stand in for 151,936. The times and megabytes are measured on Qwen3-4B.
 				</p>
 			</div>
 			<p>
-				The copy is not free. It sits in memory next to the original, which is still needed for the second
+				On the real head, the second read touches about 180 rows out of 151,936. The copy is not free. It sits in memory next to the original, which is still needed for the second
 				pass, and on this GPU that cost vLLM 4.8% of its KV-cache space.
 			</p>
 
@@ -203,6 +218,15 @@ const pageDescription =
 					The slider is arithmetic on those two numbers. The measured point is 17.04 → 16.08 ms.
 				</p>
 			</div>
+
+			<a class="tp-repro" href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search/blob/main/how-to-repro.md">
+				<span class="tp-repro-tag">Reproduce it</span>
+				<span class="tp-repro-text">
+					Every number on this page has a recorded run behind it. The guide gives the command for each
+					one, with three routes: no GPU, a local NVIDIA GPU, or a rented one.
+				</span>
+				<span class="tp-repro-link">how-to-repro.md →</span>
+			</a>
 
 			<h2>Speculative decoding runs the head more often</h2>
 			<p>
@@ -408,14 +432,20 @@ const pageDescription =
 	.tp-bar { display: flex; height: 3rem; margin-top: 1rem; border-radius: 6px; overflow: hidden; background: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 7px); }
 	.tp-rest { width: 91.765%; background: var(--line); display: flex; align-items: center; padding-left: 0.8rem; font-size: 0.88rem; }
 	.tp-head { background: var(--orange); transition: width 0.2s; }
-			.tp-toggle { display: flex; }
-	.tp-toggle button { flex: 1; font: inherit; font-size: 0.92rem; padding: 0.45rem; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
-	.tp-toggle button:first-child { border-radius: 6px 0 0 6px; }
-	.tp-toggle button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
-	.tp-toggle button[aria-pressed='true'] { background: var(--ink); color: var(--paper-soft); }
-	.tp-toggle button:focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
-	#tp-grid { display: block; width: 100%; margin: 0.9rem 0 0.5rem; }
-	.tp-l-low::before { background: #d9d2c5; }
+			.tp-race { display: grid; grid-template-columns: 4.2rem 1fr 1fr; gap: 0.3rem 0.9rem; align-items: center; font-size: 0.88rem; line-height: 1.2; }
+	.tp-race h3 { margin: 0 0 0.3rem; font-size: 0.95rem; }
+	.tp-r-a, .tp-r-b { display: grid; gap: 2px; height: 1.2rem; align-content: center; }
+	.tp-race i { display: block; height: 0.45rem; border-radius: 2px; transform-origin: left; }
+	.tp-r-a i { height: 0.7rem; }
+	.tp-r-full { background: var(--orange); }
+	.tp-r-stub { background: #aaa396; width: 25%; }
+	.tp-r-word.win { color: #047857; font-weight: 700; }
+	.tp-r-more { grid-column: 1 / -1; color: var(--muted); font-size: 0.82rem; padding: 0.2rem 0 0.5rem; }
+	.tp .tp-r-total { margin: 0; font-size: 0.82rem; color: var(--muted); }
+	.tp-r-total b { display: block; font-size: 1.25rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+	.tp-r-play { margin-top: 0.9rem; }
+	.tp-race + .tp-legend { margin-top: 0.9rem; }
+	.tp-l-low::before { background: #aaa396; }
 	.tp .tp-prompt { margin-top: 0; font-size: 1.1rem; }
 	.tp-prompt span { color: #047857; font-weight: 700; }
 	.tp-spec { display: grid; grid-template-columns: 6.2rem repeat(4, 1fr); gap: 0.4rem; align-items: center; font-size: 0.85rem; line-height: 1.25; }
@@ -535,34 +565,49 @@ const pageDescription =
 		verdict('tp-two', winner === truth);
 	}
 
-		// One token's worth of reads, drawn as 9,496 blocks.
-	const BLOCKS = 9496;
-	const kept = new Set<number>();
-	while (kept.size < 11) kept.add(Math.floor(Math.random() * BLOCKS));
-	let full = false;
-	function drawGrid() {
-		const cv = $('tp-grid') as HTMLCanvasElement;
-		const width = cv.clientWidth, dpr = window.devicePixelRatio || 1;
-		const cell = width < 500 ? 3 : 6;
-		const cols = Math.floor(width / cell), rows = Math.ceil(BLOCKS / cols);
-		cv.style.height = `${rows * cell}px`;
-		cv.width = width * dpr;
-		cv.height = rows * cell * dpr;
-		const c = cv.getContext('2d')!;
-		c.scale(dpr, dpr);
-		c.fillStyle = full ? '#c76632' : '#d9d2c5';
-		for (let i = 0; i < BLOCKS; i++) c.fillRect((i % cols) * cell, Math.floor(i / cols) * cell, cell - 1, cell - 1);
-		if (!full) {
-			// Drawn larger than life: one block is hard to see on a phone.
-			c.fillStyle = '#c76632';
-			kept.forEach((i) => c.fillRect((i % cols) * cell - 2, Math.floor(i / cols) * cell - 2, cell + 3, cell + 3));
-		}
-		$('tp-full').setAttribute('aria-pressed', String(full));
-		$('tp-twop').setAttribute('aria-pressed', String(!full));
-		$('tp-g-blocks').textContent = full ? '9,496' : '11';
-		$('tp-g-mb').textContent = full ? '778 MB' : '206 MB';
-		$('tp-g-ms').textContent = full ? '1.47 ms' : '0.43 ms';
+		// Full scan against two passes, row by row. Bars start filled, so the panel reads without JavaScript.
+	const bars = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
+	const FULL_MS = 3000, TWO_MS = 880; // same ratio as 1.47 ms to 0.43 ms
+	let raceTimers: number[] = [];
+	let raceFrame = 0;
+	function race() {
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		raceTimers.forEach(clearTimeout);
+		cancelAnimationFrame(raceFrame);
+		raceTimers = [];
+		const full = bars('.tp-r-a i'), stubs = bars('.tp-r-b .tp-r-stub'), kept = bars('.tp-r-b .tp-r-full');
+		[...full, ...stubs, ...kept].forEach((b) => {
+			b.style.transition = 'none';
+			b.style.transform = 'scaleX(0)';
+		});
+		$('tp-r-win').classList.remove('win');
+		void $('tp-r-go').offsetWidth;
+		const grow = (b: HTMLElement, at: number, ms: number) =>
+			raceTimers.push(window.setTimeout(() => {
+				b.style.transition = `transform ${ms}ms linear`;
+				b.style.transform = 'scaleX(1)';
+			}, at));
+		full.forEach((b, i) => grow(b, (i * FULL_MS) / full.length, FULL_MS / full.length));
+		stubs.forEach((b, i) => grow(b, i * 60, 60));
+		kept.forEach((b, i) => grow(b, 600 + i * 140, 140));
+		raceTimers.push(window.setTimeout(() => $('tp-r-win').classList.add('win'), TWO_MS));
+		const start = performance.now();
+		const tick = () => {
+			const t = performance.now() - start;
+			$('tp-r-ta').textContent = `${(Math.min(t / FULL_MS, 1) * 1.47).toFixed(2)} ms`;
+			$('tp-r-tb').textContent = `${(Math.min(t / TWO_MS, 1) * 0.43).toFixed(2)} ms`;
+			if (t < FULL_MS) raceFrame = requestAnimationFrame(tick);
+		};
+		tick();
 	}
+	$('tp-r-win').classList.add('win');
+	$('tp-r-go').addEventListener('click', race);
+	const seen = new IntersectionObserver((entries) => {
+		if (!entries[0].isIntersecting) return;
+		seen.disconnect();
+		race();
+	}, { threshold: 0.6 });
+	seen.observe(document.querySelector('.tp-race')!);
 
 	// One round of speculative decoding, step by step.
 	const DRAFT = ['four', '.', 'So'];
@@ -615,12 +660,8 @@ const pageDescription =
 			: gain > 1 ? `Two passes: <strong>${gain.toFixed(1)}× faster</strong>.` : `Two passes: <strong class="bad">${(1 / gain).toFixed(1)}× slower</strong>.`;
 	}
 
-	$('tp-full').addEventListener('click', () => { full = true; drawGrid(); });
-	$('tp-twop').addEventListener('click', () => { full = false; drawGrid(); });
 	$('tp-sp-next').addEventListener('click', () => { specStep = (specStep + 1) % 6; drawSpec(); });
 	$('tp-batch').addEventListener('input', drawBatch);
-	window.addEventListener('resize', drawGrid);
-	drawGrid();
 	drawSpec();
 	drawBatch();
 

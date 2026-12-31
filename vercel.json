@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "(www\\.)?searchtoship\\.ai" }],
+      "destination": "/two-pass-output-head",
+      "permanent": false
+    }
+  ]
+}

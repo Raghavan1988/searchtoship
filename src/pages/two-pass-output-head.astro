@@ -48,10 +48,44 @@ const pageDescription =
 				There is one key difference. A search shortlist can miss the best document. Here, the shortlist is <strong>guaranteed</strong> to contain the winner.
 			</p>
 
+			<h2>Why a rough pass is faster</h2>
+			<p>
+				Most of this step is spent reading weights from GPU memory. The 4-bit copy is about a quarter of
+				the size, so there is less to read.
+			</p>
+			<div class="tp-bytes">
+				<div><span>Full precision</span><i style="width:100%"></i><b>778 MB</b></div>
+				<div><span>4-bit copy</span><i class="tp-small" style="width:26.4%"></i><b>205 MB</b></div>
+			</div>
+			<p>
+				The original weights stay in memory for the second pass. The extra copy left 4.8% less room for
+				vLLM's cache.
+			</p>
+
 			<h2>How can a rough score give a guarantee?</h2>
 			<p>
-				The first pass uses a compressed copy of the weights, so its scores are slightly wrong. But we know <em>how</em> wrong they can be. Each dot is a rough score. Each bar is the range that must contain
-				the exact score. A bar that ends below the dashed line cannot win, so it is skipped.
+				Take four candidates. A has the best rough score, so score it exactly first: it gets 12. Now only
+				candidates that could reach 12 still matter.
+			</p>
+			<div class="tp-scroll">
+				<table>
+					<thead>
+						<tr><th></th><th>Rough</th><th>Range</th><th>Decision</th><th>Exact</th></tr>
+					</thead>
+					<tbody>
+						<tr><td>A</td><td>12</td><td>11–13</td><td>Score first</td><td>12</td></tr>
+						<tr class="tp-hi"><td>B</td><td>11.5</td><td>10–13</td><td>Could win</td><td>12.5</td></tr>
+						<tr><td>C</td><td>10</td><td>9–11</td><td>Skip</td><td>–</td></tr>
+						<tr><td>D</td><td>11</td><td>10–12</td><td>Could tie</td><td>11.8</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p>
+				B wins, although A looked better at first. C was skipped safely: even its best case, 11, loses.
+			</p>
+			<p>
+				Here is the same rule with 120 candidates. Each dot is a rough score, and each bar is the range that
+				must contain the exact score. A bar that ends below the dashed line is skipped.
 			</p>
 			<p>
 				<strong>Try 2 bits, then tap “New query” a few times.</strong>
@@ -116,7 +150,7 @@ const pageDescription =
 
 			<h2>Why 3× becomes 6%</h2>
 			<p>
-				On Qwen3-4B, the output head runs 2.8–3.4× faster. But it was never the slow part: it takes about
+				On Qwen3-4B, the output head runs 3.0–3.4× faster at batch sizes up to 16. But it was never the slow part: it takes about
 				1.4 ms of the 17 ms needed to generate a token. Even an infinitely fast head would save only 8%.
 			</p>
 			<div class="tp-panel">
@@ -131,39 +165,51 @@ const pageDescription =
 				<p class="tp-result" aria-live="polite" id="tp-result"></p>
 				<p class="tp-cap">
 					Arithmetic from the two step times above. Measured in vLLM: 5.6% less time per output token
-					(17.16 → 16.20 ms).
+					(17.04 → 16.08 ms).
 				</p>
 			</div>
 
+			<h2>Back to search: the 3× stays 3×</h2>
+			<p>
+				In embedding search, scoring is the whole job, so nothing dilutes the gain. Finding the best of
+				1,048,576 passages took <strong>0.86 ms instead of 2.95 ms</strong>, or 3.4× faster.
+			</p>
+			<p>
+				One caveat: it returns the winner at the stored 16-bit precision. On 28 of 1,024 queries, rounding
+				made that a passage slightly below the true best.
+			</p>
+
 			<h2>Why not just use INT4?</h2>
-			<p>INT4 keeps only the rough first pass and trusts it. It is just as fast, but it sometimes picks a
-				different token.</p>
+			<p>INT4 keeps only the rough first pass and trusts it. It is slightly faster, but it picks a different token more often.</p>
 			<div class="tp-scroll">
 				<table>
 					<thead>
 						<tr><th>Output head</th><th>ms per token</th><th>Correct answers</th><th>Tokens changed</th></tr>
 					</thead>
 					<tbody>
-						<tr><td>vLLM default</td><td>17.28</td><td>1,016–1,026</td><td>–</td></tr>
-						<tr class="tp-hi"><td>Two-pass</td><td>16.33</td><td>1,020–1,025</td><td>0.002%</td></tr>
-						<tr><td>INT4, calibrated</td><td>16.27</td><td>1,012–1,018</td><td>0.67%</td></tr>
-						<tr><td>INT4, uncalibrated</td><td>16.25</td><td>1,005–1,009</td><td>1.62%</td></tr>
+						<tr><td>vLLM default</td><td>17.04</td><td>1,016–1,026</td><td>–</td></tr>
+						<tr class="tp-hi"><td>Two-pass</td><td>16.08</td><td>1,020–1,025</td><td>0.001%</td></tr>
+						<tr><td>INT4, calibrated</td><td>16.00</td><td>1,012–1,018</td><td>0.59%</td></tr>
 					</tbody>
 				</table>
 			</div>
 			<p class="tp-cap">
-				Three runs each. Correct answers: range on 1,119 GSM8K math questions. Tokens changed: compared with
-				vLLM's own head on a second dataset, SVAMP.
+				All on GSM8K math questions. Time: median of three runs. Correct answers: range over three runs, of
+				1,119. Tokens changed: compared with vLLM's own head.
 			</p>
 			<p>
 				<strong>If matching accuracy is enough, calibrated INT4 is a good choice.</strong> Two-pass is for
-				cases where the output itself must not change. Its 3 changed tokens, out of 152,664, were near-ties
-				decided by rounding.
+				cases where the output itself must not change. It changed 3 of 292,602 tokens, all through rounding. Calibrated INT4
+				changed 1,745 of 293,778.
 			</p>
 
 			<h2>Where it fails</h2>
 			<p>
-				Finding one clear winner is easy. Finding the best 512 is harder, because the 512th and 513th scores
+				<strong>Large batches.</strong> The head is 2× faster at batch 32, no faster at 64, and slower at
+				128 (0.56×). This kernel reads its 4-bit copy again for every 16 rows.
+			</p>
+			<p>
+				<strong>Close cut-offs.</strong> Finding one clear winner is easy. Finding the best 512 is harder, because the 512th and 513th scores
 				are almost equal and their bars overlap.
 			</p>
 			<p>
@@ -180,20 +226,21 @@ const pageDescription =
 				<summary>Setup, limits and prior work</summary>
 				<ul>
 					<li>
-						RTX 4090 Laptop GPU, vLLM 0.35.0, Qwen3-4B in BF16, greedy decoding, 8 requests in flight.
-						Kernel range covers batch sizes 1 to 16.
+						RTX 4090 Laptop GPU, vLLM 0.35.0, Qwen3-4B in BF16, greedy decoding, 8 requests in flight. Search
+						uses Natural Questions passages, 768 dimensions, one query at a time.
 					</li>
 					<li>
 						The first pass keeps about 11 of 9,496 blocks of 16 tokens on average. The bound is applied to
 						small groups of dimensions, which makes it tighter.
 					</li>
 					<li>
-						"Exact" means the same token as a full scan with one fixed rounding and tie rule. vLLM adds
-						the same numbers in another order, which explains the near-ties.
+						"Exact" means the same token as this kernel's own full scan. Skipping changed none of 292,602
+						tokens. Code that adds the same numbers in another order can round differently: vLLM's head
+						differed on 3 tokens, and a separate reference scorer disagreed on 1 of those 3.
 					</li>
 					<li>
-						Timings are from 28–29 December 2026. A later fix for extremely small weights passed the
-						correctness checks; the timings have not yet been repeated on that version.
+						Timings are from 30 December 2026, after a fix for extremely small weights. The correct-answer
+						ranges are from 29 December, before that fix.
 					</li>
 					<li>
 						The method is not new. See <a href="https://doi.org/10.1145/3035918.3064009">FEXIPRO</a> for exact retrieval, and <a href="https://github.com/englishnoob999/LightHead">LightHead</a>, <a href="https://github.com/liushiyi1994/certint4">CertINT4</a> and <a href="https://github.com/vllm-project/vllm/pull/60566">vLLM #60566</a> for output heads.
@@ -258,6 +305,10 @@ const pageDescription =
 	.tp-bar { display: flex; height: 3rem; margin-top: 1rem; border-radius: 6px; overflow: hidden; background: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 7px); }
 	.tp-rest { width: 91.765%; background: var(--line); display: flex; align-items: center; padding-left: 0.8rem; font-size: 0.88rem; }
 	.tp-head { background: var(--orange); transition: width 0.2s; }
+		.tp-bytes { margin: 1rem 0; font-size: 0.9rem; }
+	.tp-bytes div { display: grid; grid-template-columns: 7rem 1fr 4.2rem; align-items: center; gap: 0.7rem; margin: 0.4rem 0; }
+	.tp-bytes i { display: block; height: 1.3rem; border-radius: 4px; background: #aaa396; }
+	.tp-bytes i.tp-small { background: var(--orange); }
 	.tp-scroll { overflow-x: auto; }
 	.tp table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 	.tp th, .tp td { text-align: left; padding: 0.5rem 0.7rem 0.5rem 0; border-bottom: 1px solid var(--line); }

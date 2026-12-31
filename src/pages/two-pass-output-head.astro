@@ -6,7 +6,7 @@ import previewImage from '../assets/two-pass-og.png';
 
 const pageTitle = 'A 3× Faster LLM Output Head Yields 6% Faster Decoding';
 const pageDescription =
-	'Multi-pass ranking from search, applied to the LLM output head: a 4-bit first pass, a Cauchy–Schwarz error bound, and measurements in vLLM.';
+	'Multi-pass ranking from search, applied to an LLM output head. The kernel got 3× faster and served tokens 6% faster. An interactive walkthrough with measurements from vLLM.';
 ---
 
 <!doctype html>
@@ -16,16 +16,20 @@ const pageDescription =
 	</head>
 	<body>
 		<main class="tp">
-			<p class="tp-kicker">LLM inference · Search ranking · Interactive</p>
+			<p class="tp-kicker">December 2026 · Qwen3-4B on vLLM 0.35.0</p>
 			<h1>A 3× faster LLM output head yields 6% faster decoding</h1>
 			<p class="tp-lede">
-				An LLM's last step, the <strong>output head</strong>, scores about 152,000 possible tokens and
-				keeps one. Search engines avoid this kind of waste: they rank roughly first, then carefully.
-				This post applies the same idea to the output head.
+				To emit one token under greedy decoding, Qwen3-4B scores all 151,936 entries of its vocabulary at
+				full precision and keeps the top one. No search engine ranks that way. It scores everything
+				cheaply and saves the expensive ranker for a shortlist.
 			</p>
-			<p><a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and measurements →</a></p>
+			<p>
+				Doing the same in the output head made that step about 3× faster. Time per served token fell 5.6%.
+				This page explains both numbers, and the cases where the method gains nothing or loses.
+			</p>
+			<p><a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and raw measurements →</a></p>
 
-			<h2>The idea comes from search</h2>
+			<h2>Borrowed from search</h2>
 			<div class="tp-funnels">
 				<div class="tp-funnel">
 					<h3>Search engine</h3>
@@ -45,15 +49,17 @@ const pageDescription =
 				</div>
 			</div>
 			<p>
-				There is one key difference. A search shortlist can miss the best document. Here, the shortlist is <strong>guaranteed</strong> to contain the winner.
+				The analogy breaks in one place. A search shortlist is a bet, and the best document sometimes
+				misses it. The shortlist here comes with a proof that the winner is on it, so the model emits the
+				token a full scan would have picked.
 			</p>
 
-			<h2>Why a rough pass is faster</h2>
+			<h2>Where the time goes</h2>
 			<p>
-				Most of this step is spent reading weights from GPU memory. The 4-bit copy is about a quarter of
-				the size, so there is less to read.
+				The head is a 778 MB matrix, and scoring one token means pulling all of it through the GPU. At
+				small batch sizes most of the time goes to moving those bytes. A 4-bit copy of the same matrix is
+				205 MB. Flip between the two below to see what each one reads for a single token.
 			</p>
-			<p><strong>Switch between the two to see what gets read for one token.</strong></p>
 			<div class="tp-panel">
 				<div class="tp-toggle" role="group" aria-label="Scan type">
 					<button type="button" id="tp-full" aria-pressed="false">Full scan</button>
@@ -70,18 +76,19 @@ const pageDescription =
 					<div><strong id="tp-g-ms">–</strong><span>measured time</span></div>
 				</div>
 				<p class="tp-cap">
-					Each square is a block of 16 tokens. 11 is the measured average; the positions shown are random.
+					One square is a block of 16 tokens. Eleven is the measured average per token. Which eleven is made up.
 				</p>
 			</div>
 			<p>
-				The original weights stay in memory for the second pass. The extra copy left 4.8% less room for
-				vLLM's cache.
+				The copy is not free. It sits in memory next to the original, which is still needed for the second
+				pass, and on this GPU that cost vLLM 4.8% of its KV-cache space.
 			</p>
 
-			<h2>How can a rough score give a guarantee?</h2>
+			<h2>The rule, on four candidates</h2>
 			<p>
-				Take four candidates. A has the best rough score, so score it exactly first: it gets 12. Now only
-				candidates that could reach 12 still matter.
+				Every rough score comes with a range that the exact score must fall in. Below, A has the best
+				rough score, so it is scored exactly first and comes out at 12. From then on a candidate matters
+				only if its range reaches 12.
 			</p>
 			<div class="tp-scroll">
 				<table>
@@ -97,14 +104,14 @@ const pageDescription =
 				</table>
 			</div>
 			<p>
-				B wins, although A looked better at first. C was skipped safely: even its best case, 11, loses.
+				C tops out at 11 and is never read. B and D get exact scores, and B wins with 12.5 even though A
+				led the first pass. A head that trusts its 4-bit scores would have answered A.
 			</p>
 			<p>
-				Here is the same rule with 120 candidates. Each dot is a rough score, and each bar is the range that
-				must contain the exact score. A bar that ends below the dashed line is skipped.
-			</p>
-			<p>
-				<strong>Try 2 bits, then tap “New query” a few times.</strong>
+				The chart runs the same rule on 120 random candidates. At 4 bits, two or three of them need an
+				exact score. Drag it down to 2 bits and press New query a few times: the ranges get so wide that
+				forty-odd need one, and the first pass alone names the wrong winner about half the time. The second
+				pass still gets it right.
 			</p>
 			<div class="tp-panel">
 				<div class="tp-controls">
@@ -124,21 +131,19 @@ const pageDescription =
 					<div><strong id="tp-cheap">–</strong><span>first pass alone</span></div>
 					<div><strong id="tp-two">–</strong><span>two passes</span></div>
 				</div>
-				<p class="tp-cap">Computed live in the browser on synthetic vectors (120 candidates, 64 dimensions).</p>
+				<p class="tp-cap">Runs in the browser on random 64-dimensional vectors, not on model weights.</p>
 			</div>
 
-			<h2>How the Cauchy–Schwarz inequality works</h2>
+			<h2>The ranges come from Cauchy–Schwarz</h2>
 			<p>
-				Call the query <em>x</em>, and call what compression lost <em>e</em>. The error in the rough
-				score is their dot product, which is two lengths times the cosine of the angle between them:
+				The ranges are not estimates. Write <em>x</em> for the query and <em>e</em> for whatever the
+				4-bit copy lost from one row of weights. The rough score is off by exactly <em>x·e</em>, and a
+				dot product is two lengths and a cosine:
 			</p>
-			<p class="tp-formula">error = x·e = ‖x‖ ‖e‖ cos θ</p>
-			<p>
-				A cosine is never above 1 or below −1. So the error can never be larger than the two lengths
-				multiplied. That is the Cauchy–Schwarz inequality:
-			</p>
+			<p class="tp-formula">x·e = ‖x‖ ‖e‖ cos θ</p>
+			<p>A cosine never leaves the interval from −1 to 1. Drop it and what remains is the Cauchy–Schwarz inequality:</p>
 			<p class="tp-formula">|x·e| ≤ ‖x‖ ‖e‖</p>
-			<p><strong>Turn the arrow and try to push the exact score out of the bar.</strong></p>
+			<p>Turn <em>e</em> below. The exact score slides along the bar and stops dead at either end.</p>
 			<div class="tp-panel">
 				<div class="tp-controls">
 					<label for="tp-angle">Angle θ: <strong id="tp-angle-out">60°</strong></label>
@@ -156,18 +161,24 @@ const pageDescription =
 					<text x="290" y="203" text-anchor="middle">31.3</text>
 				</svg>
 				<p class="tp-result" aria-live="polite" id="tp-cs-result"></p>
-				<p class="tp-cap">Example with ‖x‖ = 10 and ‖e‖ = 0.05, so the error is at most 0.5. Arrows are not to scale.</p>
+				<p class="tp-cap">Here ‖x‖ = 10 and ‖e‖ = 0.05, so the score can move by 0.5 at most. Arrows not to scale.</p>
 			</div>
 			<p>
-				Finding the real angle would take as much work as the exact score. The two lengths are cheap:
-				‖e‖ is stored in advance, and ‖x‖ is computed once per query. So the method assumes the worst
-				angle. If a candidate still loses, it can be skipped safely.
+				The kernel never learns the angle, since computing it costs as much as the exact score. It needs
+				only the two lengths. ‖e‖ is one stored number per row, written when the copy is made, and ‖x‖ is
+				computed once per token. Assuming the worst angle for every row is pessimistic. At 4 bits it still
+				rules out all but about 180 of the 151,936 tokens.
 			</p>
 
-			<h2>Why 3× becomes 6%</h2>
+			<h2>3× in the kernel, 6% in the server</h2>
 			<p>
-				On Qwen3-4B, the output head runs 3.0–3.4× faster at batch sizes up to 16. But it was never the slow part: it takes about
-				1.4 ms of the 17 ms needed to generate a token. Even an infinitely fast head would save only 8%.
+				On hidden states captured from Qwen3-4B, the two-pass head takes 0.43 ms where the stock head takes
+				1.47 ms. Across batch sizes 1 to 16 it is 3.0–3.4× faster.
+			</p>
+			<p>
+				Inside vLLM, time per output token went from 17.04 to 16.08 ms, which is 5.6%. This is Amdahl's
+				law and nothing subtler. The head is about 1.4 ms of a 17 ms decode step, so a head that took no
+				time at all would save 8%.
 			</p>
 			<div class="tp-panel">
 				<div class="tp-controls">
@@ -180,21 +191,21 @@ const pageDescription =
 				</div>
 				<p class="tp-result" aria-live="polite" id="tp-result"></p>
 				<p class="tp-cap">
-					Arithmetic from the two step times above. Measured in vLLM: 5.6% less time per output token
-					(17.04 → 16.08 ms).
+					The slider is arithmetic on those two numbers. The measured point is 17.04 → 16.08 ms.
 				</p>
 			</div>
 
-			<h2>Speculative decoding: more scans, more to save</h2>
+			<h2>Speculative decoding runs the head more often</h2>
 			<p>
-				In speculative decoding, a small draft model guesses a few tokens and the large model checks them
-				together. Every guess and every check needs an output head.
+				A small draft model proposes a few tokens and the large model verifies them in one step. Every
+				proposal is a full scan of the vocabulary, and so is every position the large model verifies. More
+				scans per token means more for a faster head to save, at least on paper.
 			</p>
 			<div class="tp-panel">
 				<p class="tp-prompt">Two plus two is <span id="tp-sp-out"></span></p>
 				<div class="tp-spec">
-					<span>Draft guesses</span><b id="tp-d0"></b><b id="tp-d1"></b><b id="tp-d2"></b><i></i>
-					<span>Large model checks</span><b id="tp-t0"></b><b id="tp-t1"></b><b id="tp-t2"></b><b id="tp-t3"></b>
+					<span>Draft proposes</span><b id="tp-d0"></b><b id="tp-d1"></b><b id="tp-d2"></b><i></i>
+					<span>Large model verifies</span><b id="tp-t0"></b><b id="tp-t1"></b><b id="tp-t2"></b><b id="tp-t3"></b>
 				</div>
 				<p class="tp-result" aria-live="polite" id="tp-sp-text"></p>
 				<div class="tp-controls">
@@ -202,24 +213,25 @@ const pageDescription =
 					<span>Head calls: <strong id="tp-sp-count">0</strong></span>
 				</div>
 			</div>
-			<p>Two-pass can replace the head in either model. Measured time saved per token:</p>
+			<p>Either head can be swapped for the two-pass one. Time saved per output token:</p>
 			<div class="tp-bytes">
 				<div><span>Large model</span><i class="tp-small" style="width:32.7%"></i><b>1.6%</b></div>
 				<div><span>Draft model</span><i class="tp-small" style="width:63.3%"></i><b>3.1%</b></div>
 				<div><span>Both</span><i class="tp-small" style="width:100%"></i><b>4.9%</b></div>
 			</div>
-			<p>The draft model gives the larger gain: its head runs three times per round, not once.</p>
-			<p class="tp-cap">
-				Qwen3-4B with Qwen3-0.6B as the draft model, 3 guesses per round, 8 requests at once. 9.69 → 9.21 ms
-				per token with both.
-			</p>
-
-			<h2>Large batches: where the gain is lost</h2>
 			<p>
-				A normal head reads its weights once and shares them across the whole batch. This kernel reads its
-				4-bit copy again for every 16 rows.
+				Most of it comes from the draft side, where the head runs three times per round. Both together take
+				time per token from 9.69 to 9.21 ms. That is 4.9%, a little less than without speculation.
 			</p>
-			<p><strong>Increase the batch and watch the copies pass the line.</strong></p>
+			<p class="tp-cap">Qwen3-0.6B drafting for Qwen3-4B, 3 draft tokens per round, 8 requests in flight.</p>
+
+			<h2>Past batch 16 the lead erodes</h2>
+			<p>
+				The kernel has a structural weakness. A matmul reads the weights once and reuses them for every row
+				in the batch. This kernel handles 16 rows per pass over its 4-bit copy. Batch 17 means reading the
+				copy twice, and batch 49 means four times. Four copies is about 820 MB, more than the 778 MB the
+				copy was built to avoid. Drag the batch size up and the copies cross the dashed line.
+			</p>
 			<div class="tp-panel">
 				<div class="tp-controls">
 					<label for="tp-batch">Batch: <strong id="tp-batch-out">1 row</strong></label>
@@ -236,23 +248,29 @@ const pageDescription =
 				<p class="tp-result" aria-live="polite" id="tp-b-verdict"></p>
 			</div>
 			<p>
-				Speculative decoding meets this limit early. With 8 requests and 4 checks each, the large model can
-				score 32 rows in one call, where the gain is already down to 2×. Reading the copy once per batch is
-				the clear next step, and is not built yet.
+				This bites sooner than it sounds. With 8 requests in flight and 4 positions to verify in each, one
+				speculative step is already 32 rows, where the lead is down to 2×. A first pass that reads its copy
+				once for the whole batch would fix it. It has not been written.
 			</p>
 
-			<h2>Back to search: the 3× stays 3×</h2>
+			<h2>The same kernel on a search problem</h2>
 			<p>
-				In embedding search, scoring is the whole job, so nothing dilutes the gain. Finding the best of
-				1,048,576 passages took <strong>0.86 ms instead of 2.95 ms</strong>, or 3.4× faster.
+				The idea came from search, so the kernel was pointed back at it: find the best of 1,048,576 passage
+				embeddings from Natural Questions. Here the scan is the whole job and nothing dilutes the gain. It
+				takes <strong>0.86 ms against 2.95 ms</strong> for a matmul and argmax, which is 3.4×.
 			</p>
 			<p>
-				One caveat: it returns the winner at the stored 16-bit precision. On 28 of 1,024 queries, rounding
-				made that a passage slightly below the true best.
+				There is a catch. The kernel reproduces a 16-bit scorer, rounding included. On 28 of 1,024 queries
+				that scorer picks a passage slightly below the true best. FAISS's exact GPU search returned the
+				true best on all 1,024 and took about 3.5 times as long.
 			</p>
 
-			<h2>Why not just use INT4?</h2>
-			<p>INT4 keeps only the rough first pass and trusts it. It is slightly faster, but it picks a different token more often.</p>
+			<h2>A plain INT4 head is just as fast</h2>
+			<p>
+				The obvious objection is to skip the second pass. Quantize the head to 4 bits, take whatever wins,
+				and live with the occasional different token. vLLM can already do this, and with a calibrated copy
+				it is 0.5% faster than two passes.
+			</p>
 			<div class="tp-scroll">
 				<table>
 					<thead>
@@ -266,54 +284,61 @@ const pageDescription =
 				</table>
 			</div>
 			<p class="tp-cap">
-				All on GSM8K math questions. Time: median of three runs. Correct answers: range over three runs, of
-				1,119. Tokens changed: compared with vLLM's own head.
+				GSM8K, 1,119 held-out questions. Times are medians of three runs. Correct answers are the range over
+				three runs. Tokens changed is measured against vLLM's own head.
 			</p>
 			<p>
-				<strong>If matching accuracy is enough, calibrated INT4 is a good choice.</strong> Two-pass is for
-				cases where the output itself must not change. It changed 3 of 292,602 tokens, all through rounding. Calibrated INT4
-				changed 1,745 of 293,778.
+				On accuracy the three cannot be told apart, because the ranges overlap. The tokens are another
+				matter. Calibrated INT4 changed 1,745 of 293,778. Two-pass changed 3 of 292,602, each one a
+				near-tie that flipped on the order of floating-point additions.
+			</p>
+			<p>
+				So the case for two passes is narrow. It is for output that gets compared token for token. If
+				matching accuracy is enough, calibrated INT4 is simpler and a hair faster.
 			</p>
 
-			<h2>Where pruning fails: close cut-offs</h2>
-			
+			<h2>Top-512 is a harder problem than top-1</h2>
 			<p>
-				Finding one clear winner is easy. Finding the best 512 is harder, because the 512th and 513th scores
-				are almost equal and their bars overlap.
+				Everything above picks a single winner, and a single winner usually stands clear of the field.
+				Sparse attention needs the best 512 keys out of tens of thousands. The 512th and 513th scores are
+				nearly identical, so ranges overlap all around the cut-off.
 			</p>
 			<p>
-				Sparse attention in Qwen4-35B-A3B has this problem. A 4-bit first pass still left <strong>62%</strong> of candidates to score exactly. With 6 bits, that fell to 14%. Both are
-				medians.
+				On tensors captured from Qwen4-35B-A3B, a 4-bit first pass left a median of <strong>62%</strong> of
+				the keys still needing an exact score. Six bits brought that down to 14%. This part was measured in
+				bytes only. No kernel exists for it.
 			</p>
 
-			<div class="tp-take">
-				<strong>Takeaway:</strong> multi-pass ranking works inside an LLM, and an error bound makes it exact. How much it helps
-				depends on how much time was spent ranking in the first place.
-			</div>
+			<h2>What carries over</h2>
+			<p>
+				Multi-pass ranking moved from search into an LLM without trouble. What it buys depends on how much
+				of the work was ranking to begin with: all of it in embedding search, 8% of a decode step here.
+			</p>
+			<p>
+				None of the pieces are new. Bound-then-rescore is old in exact retrieval (<a href="https://doi.org/10.1145/3035918.3064009">FEXIPRO</a>, 2017), and <a href="https://github.com/englishnoob999/LightHead">LightHead</a>, <a href="https://github.com/liushiyi1994/certint4">CertINT4</a> and <a href="https://github.com/vllm-project/vllm/pull/60566">vLLM #60566</a> apply it to output heads. What this adds is one
+				implementation with its losses measured next to its wins.
+			</p>
 
 			<details>
-				<summary>Setup, limits and prior work</summary>
+				<summary>Setup and fine print</summary>
 				<ul>
 					<li>
-						RTX 4090 Laptop GPU, vLLM 0.35.0, Qwen3-4B in BF16, greedy decoding, 8 requests in flight. Search
-						uses Natural Questions passages, 768 dimensions, one query at a time.
+						RTX 4090 Laptop GPU, vLLM 0.35.0, Qwen3-4B in BF16, 8 requests in flight. Greedy decoding only:
+						sampling, logprobs and grammars take vLLM's normal path.
 					</li>
 					<li>
-						The first pass keeps about 11 of 9,496 blocks of 16 tokens on average. The bound is applied to
-						small groups of dimensions, which makes it tighter.
+						Rescoring works on blocks of 16 tokens. The average is 11 of 9,496 blocks per token, the 99th
+						percentile is 159, and the worst seen was 4,114. The bound is applied per group of 128
+						dimensions and widened to cover floating-point rounding.
 					</li>
 					<li>
-						"Exact" means the same token as this kernel's own full scan. Skipping changed none of 292,602
-						tokens. Code that adds the same numbers in another order can round differently: vLLM's head
-						differed on 3 tokens, and a separate reference scorer disagreed on 1 of those 3.
+						"Same token" means the token this kernel returns when it scans everything. Skipping changed
+						none of 292,602 served tokens. vLLM's head adds the same products in another order and
+						differed on 3, and a separate reference scorer disagreed with the kernel on 1 of those 3.
 					</li>
 					<li>
-						Timings are from 30–31 December 2026, after a fix for extremely small weights. The correct-answer
-						ranges are from 29 December, before that fix.
-					</li>
-					<li>
-						The method is not new. See <a href="https://doi.org/10.1145/3035918.3064009">FEXIPRO</a> for exact retrieval, and <a href="https://github.com/englishnoob999/LightHead">LightHead</a>, <a href="https://github.com/liushiyi1994/certint4">CertINT4</a> and <a href="https://github.com/vllm-project/vllm/pull/60566">vLLM #60566</a> for output heads.
-						This work contributes an implementation and measurements.
+						Timings are from 30–31 December 2026, after a fix for extremely small weights. The
+						correct-answer ranges are from 29 December, before that fix.
 					</li>
 				</ul>
 			</details>
@@ -327,7 +352,7 @@ const pageDescription =
 	.tp h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.12; margin: 0 0 1rem; text-wrap: balance; }
 	.tp h2 { font-size: 1.5rem; line-height: 1.25; margin: 3rem 0 0.6rem; }
 	.tp p { margin: 0.7rem 0; }
-	.tp .tp-kicker { color: var(--orange); font-size: 0.85rem; font-weight: 700; margin: 0 0 0.5rem; }
+	.tp .tp-kicker { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.5rem; }
 	.tp .tp-lede { font-size: 1.15rem; color: #454b55; }
 	.tp-funnels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.25rem 0; }
 	.tp-funnel { text-align: center; }
@@ -528,12 +553,12 @@ const pageDescription =
 	const DRAFT = ['four', '.', 'So'];
 	const CHECK = ['four', '.', 'Now', '…'];
 	const SPEC_TEXT = [
-		'The large model would normally produce one token per step.',
-		'The draft model scans its vocabulary and guesses “four”.',
-		'It scans again and guesses “.”',
-		'It scans a third time and guesses “So”.',
-		'One call to the large model’s head scores all four positions.',
-		'Two guesses match. The third becomes the large model’s own token. Three tokens from one large-model step.',
+		'Without a draft model, the large model produces one token per step.',
+		'The draft model scans its vocabulary and proposes “four”.',
+		'It scans again and proposes “.”',
+		'A third scan, and it proposes “So”.',
+		'The large model scores all four positions in one call to its head.',
+		'Two proposals match. The third is replaced by the large model’s own token. That makes three tokens from one large-model step.',
 	];
 	let specStep = 0;
 	function drawSpec() {

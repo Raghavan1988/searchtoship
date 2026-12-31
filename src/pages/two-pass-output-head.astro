@@ -1,0 +1,325 @@
+---
+import BaseHead from '../components/BaseHead.astro';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { SITE_TITLE } from '../consts';
+
+const pageTitle = 'A 3× Faster LLM Output Head Yields 6% Faster Decoding';
+const pageDescription =
+	'Multi-pass ranking from search, applied to the LLM output head: a 4-bit first pass, a Cauchy–Schwarz error bound, and measurements in vLLM.';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<BaseHead title={`${pageTitle} | ${SITE_TITLE}`} description={pageDescription} />
+	</head>
+	<body>
+		<Header />
+		<main class="tp">
+			<p class="tp-kicker">LLM inference · Search ranking · Interactive</p>
+			<h1>A 3× faster LLM output head yields 6% faster decoding</h1>
+			<p class="tp-lede">
+				Search engines do not run their best ranker on every document. An LLM does the equivalent for
+				every token: it scores about 152,000 vocabulary entries at full precision and keeps one. This
+				post applies multi-pass ranking to that step.
+			</p>
+			<p><a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and measurements →</a></p>
+
+			<h2>The idea comes from search</h2>
+			<div class="tp-funnels">
+				<div class="tp-funnel">
+					<h3>Search engine</h3>
+					<div class="tp-stage" style="width:100%">All documents</div>
+					<p>cheap retrieval score</p>
+					<div class="tp-stage tp-mid" style="width:58%">Shortlist</div>
+					<p>expensive ranker</p>
+					<div class="tp-stage tp-end" style="width:32%">Top 10</div>
+				</div>
+				<div class="tp-funnel">
+					<h3>LLM output head</h3>
+					<div class="tp-stage" style="width:100%">151,936 tokens</div>
+					<p>4-bit score</p>
+					<div class="tp-stage tp-mid" style="width:58%">~11 blocks of 16</div>
+					<p>full-precision score</p>
+					<div class="tp-stage tp-end" style="width:32%">1 token</div>
+				</div>
+			</div>
+			<p>
+				There is one difference. A search shortlist can miss the best document. Here, an error bound
+				guarantees that the shortlist contains the winner.
+			</p>
+
+			<h2>Try it: a rough score with a known error</h2>
+			<p>
+				Each dot is a candidate's low-bit score. Each bar shows where its exact score can be. If the
+				top of a bar is below the dashed line, that candidate cannot win and is skipped.
+			</p>
+			<div class="tp-panel">
+				<div class="tp-controls">
+					<label for="tp-bits">First pass: <strong id="tp-bits-out">4 bits</strong></label>
+					<input id="tp-bits" type="range" min="2" max="8" value="4" step="1" />
+					<button id="tp-new" type="button">New query</button>
+				</div>
+				<svg id="tp-plot" viewBox="0 0 900 300" role="img" aria-label="Candidate scores with error bars"></svg>
+				<div class="tp-legend">
+					<span class="tp-l-out">skipped</span>
+					<span class="tp-l-check">scored exactly</span>
+					<span class="tp-l-win">winner</span>
+					<span class="tp-l-line">exact score of the first-pass leader</span>
+				</div>
+				<div class="tp-stats" aria-live="polite">
+					<div><strong id="tp-checked">–</strong><span>of 240 scored exactly</span></div>
+					<div><strong id="tp-cheap">–</strong><span>first pass alone</span></div>
+					<div><strong id="tp-two">–</strong><span>two passes</span></div>
+				</div>
+				<p class="tp-cap">Computed live in the browser on synthetic vectors (240 candidates, 64 dimensions).</p>
+			</div>
+			<p>
+				The bar length comes from the Cauchy–Schwarz inequality. For a query <em>x</em>, exact weights{" "}
+				<em>w</em> and their low-bit copy <em>ŵ</em>:
+			</p>
+			<p class="tp-formula">|x·w − x·ŵ| ≤ ‖x‖ · ‖w − ŵ‖</p>
+			<p>
+				The last term is computed once, when the copy is made. Applying the bound to small groups of
+				dimensions makes the bars shorter.
+			</p>
+
+			<h2>Why 3× becomes 6%</h2>
+			<p>
+				On Qwen3-4B, the output head runs 2.8–3.4× faster. But it takes only about 1.4 ms of a 17 ms
+				decode step.
+			</p>
+			<div class="tp-panel">
+				<div class="tp-controls">
+					<label for="tp-speed">Head speed-up: <strong id="tp-speed-out">3×</strong></label>
+					<input id="tp-speed" type="range" min="0" max="7" value="3" step="1" />
+				</div>
+				<div class="tp-bar" aria-hidden="true">
+					<div class="tp-rest">rest of the model · 15.6 ms</div>
+					<div class="tp-head" id="tp-head"></div>
+				</div>
+				<p class="tp-result" aria-live="polite" id="tp-result"></p>
+				<p class="tp-cap">
+					Arithmetic from the two step times above. Measured in vLLM: 5.6% less time per output token
+					(17.16 → 16.20 ms).
+				</p>
+			</div>
+
+			<h2>Why not just use INT4?</h2>
+			<p>An approximate INT4 head is equally fast. The difference is what it returns.</p>
+			<div class="tp-scroll">
+				<table>
+					<thead>
+						<tr><th>Output head</th><th>Time per token</th><th>GSM8K correct, of 1,119</th><th>Tokens changed</th></tr>
+					</thead>
+					<tbody>
+						<tr><td>vLLM default</td><td>17.28 ms</td><td>1,016–1,026</td><td>–</td></tr>
+						<tr class="tp-hi"><td>Two-pass</td><td>16.33 ms</td><td>1,020–1,025</td><td>0.002%</td></tr>
+						<tr><td>INT4, calibrated</td><td>16.27 ms</td><td>1,012–1,018</td><td>0.67%</td></tr>
+						<tr><td>INT4, uncalibrated</td><td>16.25 ms</td><td>1,005–1,009</td><td>1.62%</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p class="tp-cap">
+				Three runs per head. Time is the median run on GSM8K. Tokens changed are measured against vLLM's
+				own head on a second dataset, SVAMP.
+			</p>
+			<p>
+				Calibrated INT4 overlaps with the default on accuracy. Two-pass is for cases where the tokens
+				themselves must stay the same. Its rare differences are rounding near-ties: 3 of 152,664 here.
+			</p>
+
+			<h2>Where it fails</h2>
+			<p>
+				Sparse attention also picks a top-k, so it looks like a natural fit. On vectors captured from
+				Qwen4-35B-A3B, a 4-bit first pass left a median of <strong>62%</strong> of keys to score
+				exactly. The 512th and 513th scores are nearly tied, so the bars overlap. Six bits reduced that
+				to 14%.
+			</p>
+
+			<div class="tp-take">
+				<strong>Takeaway:</strong> multi-pass ranking transfers from search to LLM inference. An error
+				bound makes it exact. The share of time spent in ranking decides how much it matters.
+			</div>
+
+			<details>
+				<summary>Setup, limits and prior work</summary>
+				<ul>
+					<li>
+						RTX 4090 Laptop GPU, vLLM 0.35.0, Qwen3-4B in BF16, greedy decoding, 8 requests in flight.
+						Kernel range covers batch sizes 1 to 16.
+					</li>
+					<li>
+						"Exact" means the same token as a full scan with one fixed rounding and tie rule. vLLM adds
+						the same numbers in another order, which explains the near-ties.
+					</li>
+					<li>
+						Timings are from 28–29 December 2026. A later fix for extremely small weights passed the
+						correctness checks; the timings have not yet been repeated on that version.
+					</li>
+					<li>
+						The method is not new. See
+						<a href="https://doi.org/10.1145/3035918.3064009">FEXIPRO</a> for exact retrieval, and
+						<a href="https://github.com/englishnoob999/LightHead">LightHead</a>,
+						<a href="https://github.com/liushiyi1994/certint4">CertINT4</a> and
+						<a href="https://github.com/vllm-project/vllm/pull/60566">vLLM #60566</a> for output heads.
+						This work contributes an implementation and measurements.
+					</li>
+				</ul>
+			</details>
+		</main>
+		<Footer />
+	</body>
+</html>
+
+<style is:global>
+	.tp { width: 760px; }
+	.tp h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.12; margin: 0 0 1rem; text-wrap: balance; }
+	.tp h2 { font-size: 1.5rem; line-height: 1.25; margin: 3rem 0 0.6rem; }
+	.tp p { margin: 0.7rem 0; }
+	.tp .tp-kicker { color: var(--orange); font-size: 0.85rem; font-weight: 700; margin: 0 0 0.5rem; }
+	.tp .tp-lede { font-size: 1.15rem; color: var(--muted); }
+	.tp-funnels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.25rem 0; }
+	.tp-funnel { text-align: center; }
+	.tp-funnel h3 { font-size: 1rem; margin: 0 0 0.6rem; }
+	.tp .tp-funnel p { font-size: 0.85rem; color: var(--muted); margin: 0.2rem 0; }
+	.tp-stage { margin: 0 auto; padding: 0.45rem 0.3rem; border-radius: 6px; background: var(--line); font-size: 0.88rem; line-height: 1.3; min-width: 6.2rem; }
+	.tp-stage.tp-mid { background: #f3cdb5; }
+	.tp-stage.tp-end { background: #a9e3cd; font-weight: 700; }
+	.tp-panel { background: var(--paper-soft); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; margin: 1.25rem 0; }
+	.tp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+	.tp-controls label { min-width: 11rem; }
+	.tp-controls input { flex: 1 1 10rem; min-width: 0; accent-color: var(--orange); }
+	.tp-controls button { font: inherit; font-size: 0.9rem; padding: 0.35rem 0.9rem; border: 1px solid var(--ink); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
+	.tp-controls button:hover { background: var(--ink); color: var(--paper-soft); }
+	.tp-controls :focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
+	#tp-plot { display: block; width: 100%; height: auto; margin: 0.8rem 0 0.4rem; }
+	#tp-plot .out { stroke: #aaa396; fill: #aaa396; }
+	#tp-plot .check { stroke: var(--orange); fill: var(--orange); }
+	#tp-plot .win { stroke: #047857; fill: #047857; }
+	#tp-plot .floor { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 5; }
+	.tp-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.82rem; color: var(--muted); }
+	.tp-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.35rem; }
+	.tp-l-out::before { background: #aaa396; }
+	.tp-l-check::before { background: var(--orange); }
+	.tp-l-win::before { background: #047857; }
+	.tp-legend .tp-l-line::before { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed var(--ink); vertical-align: 4px; }
+	.tp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; margin-top: 1rem; }
+	.tp-stats strong { display: block; font-size: 1.25rem; line-height: 1.3; }
+	.tp-stats span { font-size: 0.82rem; color: var(--muted); }
+	.tp-stats .bad { color: #b42318; }
+	.tp-stats .good { color: #047857; }
+	.tp .tp-cap { font-size: 0.82rem; line-height: 1.5; color: var(--muted); }
+	.tp .tp-formula { text-align: center; font-size: 1.25rem; }
+	.tp-bar { display: flex; height: 3rem; margin-top: 1rem; border-radius: 6px; overflow: hidden; background: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 7px); }
+	.tp-rest { width: 91.765%; background: var(--line); display: flex; align-items: center; padding-left: 0.8rem; font-size: 0.88rem; }
+	.tp-head { background: var(--orange); transition: width 0.2s; }
+	.tp-scroll { overflow-x: auto; }
+	.tp table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+	.tp th, .tp td { text-align: left; padding: 0.5rem 0.7rem 0.5rem 0; border-bottom: 1px solid var(--line); }
+	.tp .tp-hi td { font-weight: 700; }
+	.tp-take { margin: 2.5rem 0 1.5rem; padding: 1rem 1.2rem; background: #f3cdb555; border-radius: 8px; }
+	.tp details { font-size: 0.9rem; }
+	.tp summary { cursor: pointer; font-weight: 700; }
+	@media (max-width: 560px) {
+		.tp-funnels { gap: 0.8rem; }
+		.tp-stats strong { font-size: 1.05rem; }
+	}
+	@media (prefers-reduced-motion: reduce) { .tp-head { transition: none; } }
+</style>
+
+<script>
+	const $ = (id: string) => document.getElementById(id)!;
+	const N = 240, D = 64, G = 16;
+	type Vec = number[];
+	let query: Vec = [];
+	let weights: Vec[] = [];
+
+	const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+	const dot = (a: Vec, b: Vec) => a.reduce((s, v, i) => s + v * b[i], 0);
+	const unit = (a: Vec) => { const n = Math.sqrt(dot(a, a)); return a.map((v) => v / n); };
+	const argmax = (a: Vec) => a.indexOf(Math.max(...a));
+
+	function newQuery() {
+		query = unit(Array.from({ length: D }, gauss));
+		// A few candidates are related to the query; the rest are random.
+		const related = [0.62, 0.59, 0.55, 0.48, 0.4];
+		weights = Array.from({ length: N }, (_, i) => {
+			const noise = unit(Array.from({ length: D }, gauss));
+			const c = related[i] ?? 0;
+			return unit(noise.map((v, d) => c * query[d] + Math.sqrt(1 - c * c) * v));
+		});
+		// Shuffle so that position says nothing about the score.
+		for (let i = N - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[weights[i], weights[j]] = [weights[j], weights[i]];
+		}
+		draw();
+	}
+
+	// Low-bit score and its group-wise Cauchy–Schwarz radius.
+	function firstPass(w: Vec, bits: number) {
+		const levels = 2 ** (bits - 1) - 1;
+		let score = 0, radius = 0;
+		for (let g = 0; g < D; g += G) {
+			const x = query.slice(g, g + G), v = w.slice(g, g + G);
+			const scale = Math.max(...v.map(Math.abs)) / levels;
+			const low = v.map((a) => Math.round(a / scale) * scale);
+			const lost = v.map((a, i) => a - low[i]);
+			score += dot(x, low);
+			radius += Math.sqrt(dot(x, x) * dot(lost, lost));
+		}
+		return { score, radius: radius + 1e-12 };
+	}
+
+	function draw() {
+		const bits = Number(($('tp-bits') as HTMLInputElement).value);
+		const cheap = weights.map((w) => firstPass(w, bits));
+		const exact = weights.map((w) => dot(query, w));
+		const leader = argmax(cheap.map((c) => c.score));
+		const floor = exact[leader];
+		const keep = cheap.map((c) => c.score + c.radius >= floor);
+		const winner = argmax(exact.map((s, i) => (keep[i] ? s : -Infinity)));
+		const truth = argmax(exact);
+
+		const lo = Math.min(...cheap.map((c) => c.score - c.radius)) - 0.03;
+		const hi = Math.max(...cheap.map((c) => c.score + c.radius)) + 0.03;
+		const y = (s: number) => 295 - ((s - lo) / (hi - lo)) * 290;
+		let marks = '';
+		cheap.forEach((c, i) => {
+			const x = 8 + (i * 884) / (N - 1);
+			const cls = i === winner ? 'win' : keep[i] ? 'check' : 'out';
+			const r = i === winner ? 6 : keep[i] ? 4 : 2.2;
+			const width = i === winner ? 3 : keep[i] ? 2 : 1;
+			marks += `<g class="${cls}"><line x1="${x}" x2="${x}" y1="${y(c.score - c.radius)}" y2="${y(c.score + c.radius)}" stroke-width="${width}"/><circle cx="${x}" cy="${y(c.score)}" r="${r}"/></g>`;
+		});
+		$('tp-plot').innerHTML = marks + `<line class="floor" x1="0" x2="900" y1="${y(floor)}" y2="${y(floor)}"/>`;
+
+		$('tp-bits-out').textContent = `${bits} bits`;
+		$('tp-checked').textContent = String(keep.filter(Boolean).length);
+		const verdict = (id: string, ok: boolean) => {
+			$(id).textContent = ok ? 'Right winner' : 'Wrong winner';
+			$(id).className = ok ? 'good' : 'bad';
+		};
+		verdict('tp-cheap', leader === truth);
+		verdict('tp-two', winner === truth);
+	}
+
+	const SPEEDS = [1, 1.5, 2, 3, 5, 10, 50, Infinity];
+	function drawSpeed() {
+		const s = SPEEDS[Number(($('tp-speed') as HTMLInputElement).value)];
+		const head = 1.4 / s;
+		const label = s === Infinity ? 'infinite' : `${s}×`;
+		$('tp-speed-out').textContent = label;
+		$('tp-speed').setAttribute('aria-valuetext', label);
+		$('tp-head').style.width = `${(head / 17) * 100}%`;
+		$('tp-result').innerHTML = `Step: <strong>${(15.6 + head).toFixed(1)} ms</strong>, or <strong>${(((1.4 - head) / 17) * 100).toFixed(1)}%</strong> less time.`;
+	}
+
+	$('tp-bits').addEventListener('input', draw);
+	$('tp-new').addEventListener('click', newQuery);
+	$('tp-speed').addEventListener('input', drawSpeed);
+	newQuery();
+	drawSpeed();
+</script>

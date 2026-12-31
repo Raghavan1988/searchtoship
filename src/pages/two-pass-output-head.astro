@@ -3,6 +3,7 @@ import BaseHead from '../components/BaseHead.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
 import { SITE_TITLE } from '../consts';
+import previewImage from '../assets/two-pass-og.png';
 
 const pageTitle = 'A 3× Faster LLM Output Head Yields 6% Faster Decoding';
 const pageDescription =
@@ -12,7 +13,7 @@ const pageDescription =
 <!doctype html>
 <html lang="en">
 	<head>
-		<BaseHead title={`${pageTitle} | ${SITE_TITLE}`} description={pageDescription} />
+		<BaseHead title={`${pageTitle} | ${SITE_TITLE}`} description={pageDescription} image={previewImage} />
 	</head>
 	<body>
 		<Header />

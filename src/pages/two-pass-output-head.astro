@@ -53,9 +53,25 @@ const pageDescription =
 				Most of this step is spent reading weights from GPU memory. The 4-bit copy is about a quarter of
 				the size, so there is less to read.
 			</p>
-			<div class="tp-bytes">
-				<div><span>Full precision</span><i style="width:100%"></i><b>778 MB</b></div>
-				<div><span>4-bit copy</span><i class="tp-small" style="width:26.4%"></i><b>205 MB</b></div>
+			<p><strong>Switch between the two to see what gets read for one token.</strong></p>
+			<div class="tp-panel">
+				<div class="tp-toggle" role="group" aria-label="Scan type">
+					<button type="button" id="tp-full" aria-pressed="false">Full scan</button>
+					<button type="button" id="tp-twop" aria-pressed="true">Two passes</button>
+				</div>
+				<canvas id="tp-grid" role="img" aria-label="The vocabulary as 9,496 blocks. Two passes read 11 of them at full precision."></canvas>
+				<div class="tp-legend">
+					<span class="tp-l-low">4-bit read</span>
+					<span class="tp-l-check">full-precision read</span>
+				</div>
+				<div class="tp-stats" aria-live="polite">
+					<div><strong id="tp-g-blocks">–</strong><span>of 9,496 blocks at full precision</span></div>
+					<div><strong id="tp-g-mb">–</strong><span>weights read</span></div>
+					<div><strong id="tp-g-ms">–</strong><span>measured time</span></div>
+				</div>
+				<p class="tp-cap">
+					Each square is a block of 16 tokens. 11 is the measured average; the positions shown are random.
+				</p>
 			</div>
 			<p>
 				The original weights stay in memory for the second pass. The extra copy left 4.8% less room for
@@ -169,6 +185,62 @@ const pageDescription =
 				</p>
 			</div>
 
+			<h2>Speculative decoding: more scans, more to save</h2>
+			<p>
+				In speculative decoding, a small draft model guesses a few tokens and the large model checks them
+				together. Every guess and every check needs an output head.
+			</p>
+			<div class="tp-panel">
+				<p class="tp-prompt">Two plus two is <span id="tp-sp-out"></span></p>
+				<div class="tp-spec">
+					<span>Draft guesses</span><b id="tp-d0"></b><b id="tp-d1"></b><b id="tp-d2"></b><i></i>
+					<span>Large model checks</span><b id="tp-t0"></b><b id="tp-t1"></b><b id="tp-t2"></b><b id="tp-t3"></b>
+				</div>
+				<p class="tp-result" aria-live="polite" id="tp-sp-text"></p>
+				<div class="tp-controls">
+					<button id="tp-sp-next" type="button">Next step</button>
+					<span>Head calls: <strong id="tp-sp-count">0</strong></span>
+				</div>
+			</div>
+			<p>Two-pass can replace the head in either model. Measured time saved per token:</p>
+			<div class="tp-bytes">
+				<div><span>Large model</span><i class="tp-small" style="width:32.7%"></i><b>1.6%</b></div>
+				<div><span>Draft model</span><i class="tp-small" style="width:63.3%"></i><b>3.1%</b></div>
+				<div><span>Both</span><i class="tp-small" style="width:100%"></i><b>4.9%</b></div>
+			</div>
+			<p>The draft model gives the larger gain: its head runs three times per round, not once.</p>
+			<p class="tp-cap">
+				Qwen3-4B with Qwen3-0.6B as the draft model, 3 guesses per round, 8 requests at once. 9.69 → 9.21 ms
+				per token with both.
+			</p>
+
+			<h2>Large batches: where the gain is lost</h2>
+			<p>
+				A normal head reads its weights once and shares them across the whole batch. This kernel reads its
+				4-bit copy again for every 16 rows.
+			</p>
+			<p><strong>Increase the batch and watch the copies pass the line.</strong></p>
+			<div class="tp-panel">
+				<div class="tp-controls">
+					<label for="tp-batch">Batch: <strong id="tp-batch-out">1 row</strong></label>
+					<input id="tp-batch" type="range" min="0" max="10" value="0" step="1" />
+				</div>
+				<p class="tp-sub">4-bit copies read: <strong id="tp-b-reads"></strong></p>
+				<div class="tp-copies" id="tp-copies" aria-hidden="true"></div>
+				<p class="tp-cap tp-linecap">Dashed line: the full weights, read once (778 MB)</p>
+				<p class="tp-sub">Measured time</p>
+				<div class="tp-bytes">
+					<div><span>Normal head</span><i id="tp-b-n"></i><b id="tp-b-nt"></b></div>
+					<div><span>Two passes</span><i class="tp-small" id="tp-b-t"></i><b id="tp-b-tt"></b></div>
+				</div>
+				<p class="tp-result" aria-live="polite" id="tp-b-verdict"></p>
+			</div>
+			<p>
+				Speculative decoding meets this limit early. With 8 requests and 4 checks each, the large model can
+				score 32 rows in one call, where the gain is already down to 2×. Reading the copy once per batch is
+				the clear next step, and is not built yet.
+			</p>
+
 			<h2>Back to search: the 3× stays 3×</h2>
 			<p>
 				In embedding search, scoring is the whole job, so nothing dilutes the gain. Finding the best of
@@ -203,13 +275,10 @@ const pageDescription =
 				changed 1,745 of 293,778.
 			</p>
 
-			<h2>Where it fails</h2>
+			<h2>Where pruning fails: close cut-offs</h2>
+			
 			<p>
-				<strong>Large batches.</strong> The head is 2× faster at batch 32, no faster at 64, and slower at
-				128 (0.56×). This kernel reads its 4-bit copy again for every 16 rows.
-			</p>
-			<p>
-				<strong>Close cut-offs.</strong> Finding one clear winner is easy. Finding the best 512 is harder, because the 512th and 513th scores
+				Finding one clear winner is easy. Finding the best 512 is harder, because the 512th and 513th scores
 				are almost equal and their bars overlap.
 			</p>
 			<p>
@@ -239,7 +308,7 @@ const pageDescription =
 						differed on 3 tokens, and a separate reference scorer disagreed on 1 of those 3.
 					</li>
 					<li>
-						Timings are from 30 December 2026, after a fix for extremely small weights. The correct-answer
+						Timings are from 30–31 December 2026, after a fix for extremely small weights. The correct-answer
 						ranges are from 29 December, before that fix.
 					</li>
 					<li>
@@ -288,7 +357,7 @@ const pageDescription =
 	.tp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; margin-top: 1rem; }
 	.tp-stats strong { display: block; font-size: 1.25rem; line-height: 1.3; }
 	.tp-stats span { display: block; font-size: 0.82rem; line-height: 1.35; color: var(--muted); }
-	.tp-stats .bad { color: #b42318; }
+	.tp .bad { color: #b42318; }
 	.tp-stats .good { color: #047857; }
 	#tp-cs { display: block; width: 100%; max-width: 420px; margin: 0.5rem auto 0; }
 	#tp-cs text { font-size: 14px; fill: var(--ink); }
@@ -305,7 +374,29 @@ const pageDescription =
 	.tp-bar { display: flex; height: 3rem; margin-top: 1rem; border-radius: 6px; overflow: hidden; background: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 7px); }
 	.tp-rest { width: 91.765%; background: var(--line); display: flex; align-items: center; padding-left: 0.8rem; font-size: 0.88rem; }
 	.tp-head { background: var(--orange); transition: width 0.2s; }
-		.tp-bytes { margin: 1rem 0; font-size: 0.9rem; }
+			.tp-toggle { display: flex; }
+	.tp-toggle button { flex: 1; font: inherit; font-size: 0.92rem; padding: 0.45rem; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+	.tp-toggle button:first-child { border-radius: 6px 0 0 6px; }
+	.tp-toggle button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+	.tp-toggle button[aria-pressed='true'] { background: var(--ink); color: var(--paper-soft); }
+	.tp-toggle button:focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
+	#tp-grid { display: block; width: 100%; margin: 0.9rem 0 0.5rem; }
+	.tp-l-low::before { background: #d9d2c5; }
+	.tp .tp-prompt { margin-top: 0; font-size: 1.1rem; }
+	.tp-prompt span { color: #047857; font-weight: 700; }
+	.tp-spec { display: grid; grid-template-columns: 6.2rem repeat(4, 1fr); gap: 0.4rem; align-items: center; font-size: 0.85rem; line-height: 1.25; }
+	.tp-spec b { min-height: 2.5rem; display: grid; place-items: center; border: 1px dashed #aaa396; border-radius: 6px; font-size: 0.95rem; }
+	.tp-spec b.on { border: 1px solid var(--orange); background: #f3cdb5; }
+	.tp-spec b.ok { border: 1px solid #047857; background: #a9e3cd; }
+	.tp-spec b.no { border: 1px solid #aaa396; background: transparent; color: var(--muted); text-decoration: line-through; }
+	.tp #tp-sp-text { min-height: 5em; }
+	.tp .tp-sub { font-size: 0.9rem; margin: 0.9rem 0 0.3rem; }
+	.tp-copies { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); height: 2.4rem; }
+	.tp-copies i { border: 1px solid var(--paper-soft); background: #ebe6dc; border-radius: 4px; }
+	.tp-copies i.on { background: var(--orange); }
+	.tp-copies::after { content: ''; position: absolute; left: 47.34%; top: -6px; bottom: -6px; border-left: 3px dashed var(--ink); }
+	.tp .tp-linecap { margin-top: 0.5rem; }
+	.tp-bytes { margin: 1rem 0; font-size: 0.9rem; }
 	.tp-bytes div { display: grid; grid-template-columns: 7rem 1fr 4.2rem; align-items: center; gap: 0.7rem; margin: 0.4rem 0; }
 	.tp-bytes i { display: block; height: 1.3rem; border-radius: 4px; background: #aaa396; }
 	.tp-bytes i.tp-small { background: var(--orange); }
@@ -403,6 +494,95 @@ const pageDescription =
 		verdict('tp-cheap', leader === truth);
 		verdict('tp-two', winner === truth);
 	}
+
+		// One token's worth of reads, drawn as 9,496 blocks.
+	const BLOCKS = 9496;
+	const kept = new Set<number>();
+	while (kept.size < 11) kept.add(Math.floor(Math.random() * BLOCKS));
+	let full = false;
+	function drawGrid() {
+		const cv = $('tp-grid') as HTMLCanvasElement;
+		const width = cv.clientWidth, dpr = window.devicePixelRatio || 1;
+		const cell = width < 500 ? 3 : 6;
+		const cols = Math.floor(width / cell), rows = Math.ceil(BLOCKS / cols);
+		cv.style.height = `${rows * cell}px`;
+		cv.width = width * dpr;
+		cv.height = rows * cell * dpr;
+		const c = cv.getContext('2d')!;
+		c.scale(dpr, dpr);
+		c.fillStyle = full ? '#c76632' : '#d9d2c5';
+		for (let i = 0; i < BLOCKS; i++) c.fillRect((i % cols) * cell, Math.floor(i / cols) * cell, cell - 1, cell - 1);
+		if (!full) {
+			// Drawn larger than life: one block is hard to see on a phone.
+			c.fillStyle = '#c76632';
+			kept.forEach((i) => c.fillRect((i % cols) * cell - 2, Math.floor(i / cols) * cell - 2, cell + 3, cell + 3));
+		}
+		$('tp-full').setAttribute('aria-pressed', String(full));
+		$('tp-twop').setAttribute('aria-pressed', String(!full));
+		$('tp-g-blocks').textContent = full ? '9,496' : '11';
+		$('tp-g-mb').textContent = full ? '778 MB' : '206 MB';
+		$('tp-g-ms').textContent = full ? '1.47 ms' : '0.43 ms';
+	}
+
+	// One round of speculative decoding, step by step.
+	const DRAFT = ['four', '.', 'So'];
+	const CHECK = ['four', '.', 'Now', '…'];
+	const SPEC_TEXT = [
+		'The large model would normally produce one token per step.',
+		'The draft model scans its vocabulary and guesses “four”.',
+		'It scans again and guesses “.”',
+		'It scans a third time and guesses “So”.',
+		'One call to the large model’s head scores all four positions.',
+		'Two guesses match. The third becomes the large model’s own token. Three tokens from one large-model step.',
+	];
+	let specStep = 0;
+	function drawSpec() {
+		const done = specStep === 5;
+		DRAFT.forEach((t, i) => {
+			$(`tp-d${i}`).textContent = specStep > i ? t : '';
+			$(`tp-d${i}`).className = done ? (i < 2 ? 'ok' : 'no') : specStep > i ? 'on' : '';
+		});
+		CHECK.forEach((t, i) => {
+			$(`tp-t${i}`).textContent = specStep > 3 ? t : '';
+			$(`tp-t${i}`).className = done ? (i < 3 ? 'ok' : 'no') : specStep > 3 ? 'on' : '';
+		});
+		$('tp-sp-out').textContent = done ? 'four. Now' : '…';
+		$('tp-sp-text').textContent = SPEC_TEXT[specStep];
+		$('tp-sp-count').textContent = specStep === 0 ? '0' : specStep < 4 ? `${specStep} draft` : '3 draft + 1 large';
+		$('tp-sp-next').textContent = done ? 'Start again' : 'Next step';
+	}
+
+	// Measured: rows, normal head and two-pass head in microseconds.
+	const BATCH = [
+		[1, 1466, 433], [4, 1419, 449], [8, 1438, 480], [16, 1481, 498], [17, 1932, 911], [32, 1982, 1016],
+		[33, 1976, 1433], [48, 2024, 1561], [49, 2031, 2009], [64, 2079, 2084], [128, 2332, 4168],
+	];
+	function drawBatch() {
+		const [rows, normal, two] = BATCH[Number(($('tp-batch') as HTMLInputElement).value)];
+		const label = rows === 1 ? '1 row' : `${rows} rows`;
+		const reads = Math.ceil(rows / 16);
+		$('tp-batch-out').textContent = label;
+		$('tp-batch').setAttribute('aria-valuetext', label);
+		$('tp-b-reads').textContent = `${reads} × 205 MB`;
+		$('tp-copies').innerHTML = Array.from({ length: 8 }, (_, i) => `<i class="${i < reads ? 'on' : ''}"></i>`).join('');
+		$('tp-b-n').style.width = `${(normal / 4168) * 100}%`;
+		$('tp-b-t').style.width = `${(two / 4168) * 100}%`;
+		$('tp-b-nt').textContent = `${(normal / 1000).toFixed(2)} ms`;
+		$('tp-b-tt').textContent = `${(two / 1000).toFixed(2)} ms`;
+		const gain = normal / two;
+		$('tp-b-verdict').innerHTML = Math.abs(gain - 1) < 0.02
+			? '<strong>No gain.</strong>'
+			: gain > 1 ? `Two passes: <strong>${gain.toFixed(1)}× faster</strong>.` : `Two passes: <strong class="bad">${(1 / gain).toFixed(1)}× slower</strong>.`;
+	}
+
+	$('tp-full').addEventListener('click', () => { full = true; drawGrid(); });
+	$('tp-twop').addEventListener('click', () => { full = false; drawGrid(); });
+	$('tp-sp-next').addEventListener('click', () => { specStep = (specStep + 1) % 6; drawSpec(); });
+	$('tp-batch').addEventListener('input', drawBatch);
+	window.addEventListener('resize', drawGrid);
+	drawGrid();
+	drawSpec();
+	drawBatch();
 
 	const SPEEDS = [1, 1.5, 2, 3, 5, 10, 50, Infinity];
 	function drawSpeed() {

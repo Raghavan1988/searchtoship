@@ -6,54 +6,6 @@ import { SITE_DESCRIPTION, SITE_TITLE } from '../consts';
 
 const projects = [
 	{
-		area: 'From-scratch SLM',
-		theme: 'systems',
-		title: 'Legal SLM 125M',
-		done:
-			'A small language model for legal and finance text, built end to end. Public data, a fresh tokenizer, a 125M Llama-style model trained from scratch, live serving, and a demo that shows where the model stops.',
-		link: 'https://github.com/Raghavan1988/legal-slm-125m',
-		linkLabel: 'GitHub',
-		takeaways: [
-			'Trained a 125M Llama-style base model from scratch on legal and finance text. Fresh weights. A fresh 16K byte-level BPE tokenizer.',
-			'Built the whole chain and timed each step: stream, clean, drop near-copies, strip test data, tokenize, pack, train, serve, and write it up.',
-			'Chose a legal-first data mix from measured yield. Roughly 40% case law, 40% SEC filings, and 20% web text.',
-			'Ran 3 epochs on 8xH100. Reached 10.35 perplexity on held-out text. The whole run cost about $27.',
-			'Built the demo around honest limits. The base model finishes legal-style text. It does not pretend to cite facts or answer grounded questions.',
-		],
-	},
-	{
-		area: 'Mechanistic Interpretability',
-		theme: 'interpretability',
-		title: 'LatentWorldsGPT',
-		done:
-			'A pre-registered study of small transformers, on maze and HTTP data. It splits what a probe can read out from what the model in fact uses. It ships traces that show how a feature gets carried along.',
-		link: 'https://github.com/Raghavan1988/LatentWorldsGPT',
-		linkLabel: 'GitHub',
-		takeaways: [
-			'Wrote down the maze and HTTP calls before running any probe. That makes a miss easy to spot.',
-			'Asked whether small next-token models learn task facts that a linear probe can read out.',
-			'Ruled out the strict N-criterion. What a probe can read is not what the model uses.',
-			'Found carry-through baked into the design. A fact from one input slot can still be read much later.',
-			'Uses probes over many seeds, broken-structure controls, layer-by-layer ablations, and position controls.',
-		],
-	},
-	{
-		area: 'Evals',
-		theme: 'evals',
-		title: 'SAGE: Scalable AI Governance & Evaluation',
-		done:
-			'A KDD-accepted way to turn human product judgment into judges you can run at scale. Built for search at work, for policy review, and for catching regressions.',
-		link: 'https://arxiv.org/abs/2602.07840',
-		linkLabel: 'arXiv 2602.07840',
-		takeaways: [
-			'Closes the gap between careful human review and search checks that must run at high volume.',
-			'Turns product judgment into three parts: a policy, a set of picked precedents, and an LLM judge you tune against them.',
-			'Uses teacher-student distillation. A big careful judge trains a small cheap one.',
-			'Runs inside LinkedIn Search for offline checks, policy review, and catching regressions.',
-			'Published in the KDD 2026 proceedings.',
-		],
-	},
-	{
 		area: 'LLM Inference',
 		theme: 'systems',
 		title: 'Certified Two-Pass',
@@ -99,6 +51,54 @@ const projects = [
 			'Swapping company names while keeping the numbers fixed showed that the preference followed the name.',
 			'The preference persisted even when the model was told it was being audited.',
 			'An interactive Jacobian lens traces the strongest signal to layers 23–26 of 27.',
+		],
+	},
+	{
+		area: 'From-scratch SLM',
+		theme: 'systems',
+		title: 'Legal SLM 125M',
+		done:
+			'A small language model for legal and finance text, built end to end. Public data, a fresh tokenizer, a 125M Llama-style model trained from scratch, live serving, and a demo that shows where the model stops.',
+		link: 'https://github.com/Raghavan1988/legal-slm-125m',
+		linkLabel: 'GitHub',
+		takeaways: [
+			'Trained a 125M Llama-style base model from scratch on legal and finance text. Fresh weights. A fresh 16K byte-level BPE tokenizer.',
+			'Built the whole chain and timed each step: stream, clean, drop near-copies, strip test data, tokenize, pack, train, serve, and write it up.',
+			'Chose a legal-first data mix from measured yield. Roughly 40% case law, 40% SEC filings, and 20% web text.',
+			'Ran 3 epochs on 8xH100. Reached 10.35 perplexity on held-out text. The whole run cost about $27.',
+			'Built the demo around honest limits. The base model finishes legal-style text. It does not pretend to cite facts or answer grounded questions.',
+		],
+	},
+	{
+		area: 'Mechanistic Interpretability',
+		theme: 'interpretability',
+		title: 'LatentWorldsGPT',
+		done:
+			'A pre-registered study of small transformers, on maze and HTTP data. It splits what a probe can read out from what the model in fact uses. It ships traces that show how a feature gets carried along.',
+		link: 'https://github.com/Raghavan1988/LatentWorldsGPT',
+		linkLabel: 'GitHub',
+		takeaways: [
+			'Wrote down the maze and HTTP calls before running any probe. That makes a miss easy to spot.',
+			'Asked whether small next-token models learn task facts that a linear probe can read out.',
+			'Ruled out the strict N-criterion. What a probe can read is not what the model uses.',
+			'Found carry-through baked into the design. A fact from one input slot can still be read much later.',
+			'Uses probes over many seeds, broken-structure controls, layer-by-layer ablations, and position controls.',
+		],
+	},
+	{
+		area: 'Evals',
+		theme: 'evals',
+		title: 'SAGE: Scalable AI Governance & Evaluation',
+		done:
+			'A KDD-accepted way to turn human product judgment into judges you can run at scale. Built for search at work, for policy review, and for catching regressions.',
+		link: 'https://arxiv.org/abs/2602.07840',
+		linkLabel: 'arXiv 2602.07840',
+		takeaways: [
+			'Closes the gap between careful human review and search checks that must run at high volume.',
+			'Turns product judgment into three parts: a policy, a set of picked precedents, and an LLM judge you tune against them.',
+			'Uses teacher-student distillation. A big careful judge trains a small cheap one.',
+			'Runs inside LinkedIn Search for offline checks, policy review, and catching regressions.',
+			'Published in the KDD 2026 proceedings.',
 		],
 	},
 	{

@@ -33,12 +33,6 @@ const sections = [
 	{ id: 'carries', label: 'What carries over' },
 	{ id: 'fineprint', label: 'Setup and fine print' },
 ];
-const ruleRows = [
-	{ name: 'A', rough: 12, lo: 11, hi: 13, exact: 12 },
-	{ name: 'B', rough: 11.5, lo: 10, hi: 13, exact: 12.5 },
-	{ name: 'C', rough: 10, lo: 9, hi: 11 },
-	{ name: 'D', rough: 11, lo: 10, hi: 12, exact: 11.8 },
-];
 const pageDescription =
 	'Multi-pass ranking from search, applied to an LLM output head. The kernel got 3× faster and greedy decoding 5.6% faster. An interactive walkthrough with measurements from vLLM.';
 ---
@@ -172,49 +166,49 @@ const pageDescription =
 				tokens of context instead of 31,744.
 			</p>
 
-			<h2 id="rule">The rule, on four candidates</h2>
-			<aside class="tp-note"><b>The bar</b>The best rough score is scored exactly first. Every other candidate has to reach that score to stay in.</aside>
+			<h2 id="rule">The rule, on an easy token and a hard one</h2>
+			<aside class="tp-note"><b>The bar</b>The best rough score is scored exactly first. Every other token has to reach that score to stay in.</aside>
 			<p>
-				Every rough score comes with a range that the exact score must fall in. Below, A has the best
-				rough score, so it is scored exactly first and comes out at 12. From then on a candidate matters
-				only if its range reaches 12.
+				Every rough score comes with a limit on how high the exact score could be. The token with the
+				best rough score is scored exactly first, and that score becomes the bar. From then on a token
+				matters only if its limit reaches the bar.
 			</p>
 			<div class="tp-panel">
 				<p class="tp-purpose">
-					What this shows: why a candidate can be skipped safely, and why the first-pass leader is not
-					always the winner.
+					What this shows: why a token can be cut safely, and why the first-pass leader is not always the
+					winner.
 				</p>
-				<svg id="tp-rule" viewBox="0 0 400 178" role="img" aria-label="Four candidates drawn as score ranges on an axis from 9 to 13">
-					{[9, 10, 11, 12, 13].map((v) => (
-						<g class="rl-tick"><line x1={40 + (v - 9) * 65} x2={40 + (v - 9) * 65} y1="22" y2="170"></line><text x={40 + (v - 9) * 65} y="14" text-anchor="middle">{v}</text></g>
+				<p class="tp-prompt" id="tp-tk-prompt"></p>
+				<div class="tp-tk" id="tp-tk">
+					<div class="tk-bar" id="tp-tk-bar"><b></b></div>
+					{Array.from({ length: 10 }, () => (
+						<div class="tk-row">
+							<span class="tk-word"></span>
+							<div class="tk-track">
+								<i class="tk-tip"></i><i class="tk-solid"></i>
+								<i class="tk-cut"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M8.6 7.6 21 18M8.6 16.4 21 6"></path></svg></i>
+							</div>
+							<span class="tk-val"></span>
+						</div>
 					))}
-					<g id="tp-rl-bar"><line x1="235" x2="235" y1="22" y2="172"></line></g>
-					{ruleRows.map((r, i) => (
-						<g class="rl-row" id={`tp-rl-${r.name}`} style={`--at:${40 + ((r.exact ?? r.rough) - 9) * 65}px;--y:${46 + i * 36}px;--dx:${((r.exact ?? r.rough) - r.rough) * 65}px`}>
-							<text class="rl-name" x="12" y={51 + i * 36}>{r.name}</text>
-							<path class="rl-range" d={`M${40 + (r.lo - 9) * 65} ${46 + i * 36}H${40 + (r.hi - 9) * 65}M${40 + (r.lo - 9) * 65} ${40 + i * 36}v12M${40 + (r.hi - 9) * 65} ${40 + i * 36}v12`}></path>
-							<circle class="rl-rough" cx={40 + (r.rough - 9) * 65} cy={46 + i * 36} r="5"></circle>
-							{r.exact && <path class="rl-exact" d={`M${40 + (r.exact - 9) * 65} ${38 + i * 36}l8 8l-8 8l-8 -8z`}></path>}
-							<text class="rl-say" x="312" y={50 + i * 36}></text>
-						</g>
-					))}
-				</svg>
+				</div>
 				<div class="tp-legend">
-					<span class="tp-l-low">rough score</span>
-					<span class="tp-l-range">range of the exact score</span>
-					<span class="tp-l-exact">exact score</span>
+					<span class="tp-l-check">rough score</span>
+					<span class="tp-l-tip">how high the exact score could be</span>
+					<span class="tp-l-win">exact score</span>
 					<span class="tp-l-line">the bar</span>
 				</div>
-				<p class="tp-result" aria-live="polite" id="tp-rule-text"></p>
+				<p class="tp-result" aria-live="polite" id="tp-tk-text"></p>
 				<div class="tp-controls">
-					<button id="tp-rule-next" type="button">Next step</button>
-					<span id="tp-rule-count"></span>
+					<button id="tp-tk-next" type="button">Next step</button>
+					<span id="tp-tk-count"></span>
 					<button id="tp-auto-rule" class="tp-auto" type="button">Pause</button>
 				</div>
+				<p class="tp-cap">Illustrative scores for ten tokens per prompt, not measured logits.</p>
 			</div>
 			<p>
-				A head that trusts its 4-bit scores would have answered A. On a real token the same rule runs
-				over 151,936 candidates, and about 180 of them survive on average.
+				On the hard token, a head that trusts its 4-bit scores would have answered “sunny”. On a real
+				token the same rule runs over 151,936 candidates, and about 180 of them survive on average.
 			</p>
 
 			<h2 id="bound">The ranges come from Cauchy–Schwarz</h2>
@@ -550,30 +544,31 @@ const pageDescription =
 	.tp-controls button:hover { background: var(--ink); color: var(--paper-soft); }
 	.tp-controls .tp-auto { margin-left: auto; min-width: 4.4rem; border-color: #aaa396; color: #454b55; }
 	.tp-controls :focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
-	#tp-rule { display: block; width: 100%; max-width: 560px; margin: 0.4rem auto 0.6rem; }
-	#tp-rule text { font-size: 12px; fill: var(--ink); }
-	#tp-rule .rl-tick line { stroke: var(--line); stroke-width: 1; }
-	#tp-rule .rl-tick text { fill: var(--muted); }
-	#tp-rule .rl-name { font-size: 15px; font-weight: 700; }
-	#tp-rule .rl-range { fill: none; stroke: var(--orange); stroke-width: 3; stroke-linecap: round; transform-origin: var(--at) var(--y); transition: transform 0.6s, opacity 0.6s, stroke 0.4s; }
-	#tp-rule .rl-rough { fill: var(--ink); transition: transform 0.6s, opacity 0.4s 0.3s, fill 0.4s; }
-	#tp-rule .rl-exact { fill: #c76632; opacity: 0; transition: opacity 0.4s 0.4s, fill 0.3s; }
-	#tp-rule .rl-say { font-size: 11.5px; fill: #5d6470; }
-	#tp-rule .exact .rl-range { transform: scaleX(0); opacity: 0; }
-	#tp-rule .exact .rl-rough { transform: translateX(var(--dx)); opacity: 0; }
-	#tp-rule .exact .rl-exact { opacity: 1; }
-	#tp-rule .win .rl-exact { fill: #047857; }
-	#tp-rule .win .rl-say, #tp-rule .win .rl-name { fill: #047857; font-weight: 700; }
-	#tp-rule .out .rl-range { stroke: #aaa396; opacity: 0.45; }
-	#tp-rule .out .rl-rough { fill: #aaa396; }
-	#tp-rule .out .rl-name, #tp-rule .out .rl-say { fill: #aaa396; }
-	#tp-rl-bar line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: 0; transition: opacity 0.4s 0.3s; }
-	#tp-rl-bar.on line { opacity: 1; }
-	.tp-legend .tp-l-range::before { width: 18px; height: 3px; border-radius: 2px; background: var(--orange); vertical-align: 3px; }
-	.tp-legend .tp-l-exact::before { border-radius: 0; background: #c76632; transform: rotate(45deg) scale(0.85); }
+	.tp-tk { position: relative; margin: 0.6rem 0 0.9rem; padding-top: 1.5rem; --w: 4.6rem; --v: 2.6rem; font-size: 0.9rem; }
+	.tk-row { display: grid; grid-template-columns: var(--w) 1fr var(--v); align-items: center; min-height: 1.75rem; }
+	.tk-track { position: relative; height: 0.8rem; }
+	.tk-tip, .tk-solid { position: absolute; inset: 0 auto 0 0; border-radius: 2px; transition: width 0.55s ease, background-color 0.4s; }
+	.tk-tip { background: #f3cdb5; }
+	.tk-solid { background: var(--orange); }
+	.tk-val { text-align: right; font-variant-numeric: tabular-nums; }
+	.tk-row.exact .tk-solid { background: #047857; }
+	.tk-row.win .tk-word, .tk-row.win .tk-val { color: #047857; font-weight: 700; }
+	.tk-cut { position: absolute; left: 0; top: 50%; width: 0; border-top: 2px dashed #b42318; opacity: 0; }
+	.tk-cut svg { position: absolute; right: -10px; top: -11px; width: 20px; height: 20px; fill: none; stroke: #b42318; stroke-width: 2; stroke-linecap: round; background: var(--paper-soft); border-radius: 50%; }
+	.tk-row.cut .tk-cut { opacity: 1; width: var(--tip); transition: width 0.7s ease var(--delay), opacity 0.1s linear var(--delay); }
+	.tk-row.cut .tk-tip { background: #ebe6dc; transition-delay: var(--delay); }
+	.tk-row.cut .tk-solid { background: #c9c3b6; transition-delay: var(--delay); }
+	.tk-row.cut .tk-word, .tk-row.cut .tk-val { color: #8a857a; text-decoration: line-through; }
+	.tk-bar { position: absolute; left: var(--w); right: var(--v); top: 1.5rem; bottom: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+	.tk-bar.on { opacity: 1; }
+	.tk-bar::before { content: ''; position: absolute; left: var(--at); top: 0; bottom: 0; border-left: 2px dashed var(--ink); }
+	.tk-bar b { position: absolute; left: var(--at); bottom: 100%; transform: translateX(-50%); white-space: nowrap; font-size: 0.8rem; font-weight: 400; }
+	.tp-legend .tp-l-tip::before { background: #f3cdb5; }
 	.tp .tp-purpose { margin: 0 0 0.6rem; font-size: 0.9rem; color: #5d6470; }
-	.tp #tp-rule-text { min-height: 4.8em; font-size: 0.95rem; line-height: 1.5; }
-	@media (prefers-reduced-motion: reduce) { #tp-rule * { transition: none !important; } }
+	.tp #tp-tk-text { min-height: 4.8em; font-size: 0.95rem; line-height: 1.5; }
+	.tp #tp-tk-prompt small { display: block; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+	@media (max-width: 560px) { .tp-tk { --w: 3.7rem; --v: 2.3rem; font-size: 0.82rem; } .tp #tp-tk-text { min-height: 6.2em; } }
+	@media (prefers-reduced-motion: reduce) { .tp-tk * { transition: none !important; } }
 	.tp-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.82rem; color: var(--muted); }
 	.tp-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.35rem; }
 	.tp-l-out::before { background: #aaa396; }
@@ -762,28 +757,56 @@ const pageDescription =
 	}
 	$('tp-r-win').classList.add('win');
 
-	// The rule on four candidates: rough scores, the bar, the cut, the winner.
-	const RULE_TEXT = [
-		'First pass. Each candidate gets a rough score, the dot, and a range its exact score must fall in.',
-		'A has the best rough score, so it is scored exactly first: 12. That is the bar.',
-		'C tops out at 11, below the bar, so it is dropped without being read. B could beat 12 and D could tie it.',
-		'B and D are scored exactly. B wins with 12.5, though A led the first pass.',
-	];
-	const RULE_SAY = [['', '', '', ''], ['12.0', '', '', ''], ['12.0', 'could win', 'dropped', 'could tie'], ['12.0', '12.5 wins', 'never read', '11.8']];
-	let ruleStep = 1;
-	function drawRule() {
-		'ABCD'.split('').forEach((name, i) => {
-			const row = $(`tp-rl-${name}`);
-			const exact = ruleStep >= 2 && name === 'A' || ruleStep === 4 && name !== 'C';
-			row.setAttribute('class', `rl-row${exact ? ' exact' : ''}${ruleStep >= 3 && name === 'C' ? ' out' : ''}${ruleStep === 4 && name === 'B' ? ' win' : ''}`);
-			row.querySelector('.rl-say')!.textContent = RULE_SAY[ruleStep - 1][i];
+	// The rule on ten tokens: rough score, how far off it could be, exact score. Illustrative numbers.
+	const TOKENS = [
+		{ kind: 'An easy token', prompt: 'The capital of France is', rows: [
+			['Paris', 12.0, 0.8, 12.1], ['Lyon', 10.9, 1.3, 11.2], ['London', 9.6, 1.0, 0], ['Rome', 9.2, 1.1, 0], ['France', 8.6, 1.2, 0],
+			['Berlin', 8.0, 0.9, 0], ['the', 7.3, 1.0, 0], ['city', 6.6, 0.9, 0], ['a', 5.9, 1.0, 0], ['located', 5.0, 0.8, 0]] },
+		{ kind: 'A hard token', prompt: 'The weather today is', rows: [
+			['sunny', 12.0, 0.9, 11.6], ['nice', 11.7, 1.0, 12.0], ['warm', 11.5, 1.2, 12.4], ['cold', 11.2, 0.9, 11.0], ['hot', 10.9, 1.0, 11.3],
+			['clear', 10.6, 1.0, 10.9], ['cloudy', 10.1, 1.1, 0], ['rainy', 9.4, 1.0, 0], ['windy', 8.5, 0.9, 0], ['dry', 7.4, 1.0, 0]] },
+	] as { kind: string; prompt: string; rows: [string, number, number, number][] }[];
+	const tkRows = [...document.querySelectorAll<HTMLElement>('#tp-tk .tk-row')];
+	const tkPos = (v: number) => `${((v - 4) / 9.5) * 100}%`;
+	let tkSet = 0, tkStep = 1;
+	function drawTokens() {
+		const { kind, prompt, rows } = TOKENS[tkSet];
+		const bar = rows[0][3];
+		const kept = rows.map(([, rough, err]) => Math.round((rough + err) * 10) >= Math.round(bar * 10));
+		const n = kept.filter(Boolean).length;
+		const win = argmax(rows.map((r, i) => (kept[i] ? r[3] : 0)));
+		let cutNo = 0;
+		rows.forEach(([word, rough, err, exact], i) => {
+			const row = tkRows[i];
+			const known = tkStep >= 2 && i === 0 || tkStep === 4 && kept[i];
+			const gone = tkStep >= 3 && !kept[i];
+			row.className = `tk-row${known ? ' exact' : ''}${gone ? ' cut' : ''}${tkStep === 4 && i === win ? ' win' : ''}`;
+			row.style.setProperty('--tip', tkPos(rough + err));
+			row.style.setProperty('--delay', gone && tkStep === 3 ? `${cutNo++ * 0.18}s` : '0s');
+			row.querySelector('.tk-word')!.textContent = word;
+			row.querySelector<HTMLElement>('.tk-tip')!.style.width = tkPos(known ? exact : rough + err);
+			row.querySelector<HTMLElement>('.tk-solid')!.style.width = tkPos(known ? exact : rough);
+			row.querySelector('.tk-val')!.textContent = (known ? exact : rough).toFixed(1);
 		});
-		$('tp-rl-bar').setAttribute('class', ruleStep >= 2 ? 'on' : '');
-		$('tp-rule-text').textContent = RULE_TEXT[ruleStep - 1];
-		$('tp-rule-count').textContent = `Step ${ruleStep} of 4`;
-		$('tp-rule-next').textContent = ruleStep === 4 ? 'Start again' : 'Next step';
+		$('tp-tk-bar').className = `tk-bar${tkStep >= 2 ? ' on' : ''}`;
+		$('tp-tk-bar').style.setProperty('--at', tkPos(bar));
+		$('tp-tk-bar').querySelector('b')!.textContent = `bar ${bar.toFixed(1)}`;
+		$('tp-tk-prompt').innerHTML = `<small>${kind}</small>“${prompt} …”`;
+		const lead = rows[0][0], winner = rows[win][0];
+		$('tp-tk-text').textContent = [
+			'First pass. Each token gets a rough score, the solid bar. The pale tip is how high its exact score could be.',
+			`“${lead}” has the best rough score, so it is scored exactly first: ${bar.toFixed(1)}. That sets the bar.`,
+			`${10 - n} tokens fall short of the bar even at the tip, so they are cut without being read. ${n - 1 === 1 ? 'One other' : `${n - 1} others`} could still win or tie.`,
+			win === 0 ? `The ${n} survivors are scored exactly. “${lead}” keeps the lead with ${bar.toFixed(1)}.` : `The ${n} survivors are scored exactly. “${winner}” wins with ${rows[win][3].toFixed(1)}, though “${lead}” led the first pass.`,
+		][tkStep - 1];
+		$('tp-tk-count').textContent = `Step ${tkStep} of 4`;
+		$('tp-tk-next').textContent = tkStep === 4 ? 'Next prompt' : 'Next step';
 	}
-	$('tp-rule-next').addEventListener('click', () => { ruleStep = (ruleStep % 4) + 1; drawRule(); });
+	const stepTokens = () => {
+		if (tkStep === 4) { tkSet = 1 - tkSet; tkStep = 1; } else tkStep++;
+		drawTokens();
+	};
+	$('tp-tk-next').addEventListener('click', stepTokens);
 
 	// One round of speculative decoding, step by step.
 	const DRAFT = ['four', '.', 'So'];
@@ -913,7 +936,7 @@ const pageDescription =
 
 	$('tp-angle').addEventListener('input', drawAngle);
 	$('tp-speed').addEventListener('input', drawSpeed);
-	drawRule();
+	drawTokens();
 	drawAngle();
 	drawSpeed();
 
@@ -947,7 +970,7 @@ const pageDescription =
 		return hold.includes(i) ? 2600 : 1500;
 	};
 	autoplay('race', () => { race(); return FULL_MS + 2600; });
-	autoplay('rule', () => { ruleStep = (ruleStep % 4) + 1; drawRule(); return readMs(RULE_TEXT[ruleStep - 1]); }, ['tp-rule-next']);
+	autoplay('rule', () => { stepTokens(); return readMs($('tp-tk-text').textContent ?? '') + (tkStep === 3 ? 1200 : 0); }, ['tp-tk-next']);
 	let angleDir = 1;
 	autoplay('angle', () => {
 		const el = slide('tp-angle');

@@ -300,9 +300,19 @@ const pageDescription =
 				<p class="tp-result" aria-live="polite" id="tp-b-verdict"></p>
 			</div>
 			<p>
+				These timings are for one model on one GPU: Qwen3-4B on an RTX 4090 Laptop GPU. The steps at 17,
+				33 and 49 rows come from the kernel, which handles 16 rows per pass. The batch size where the lead
+				runs out is another matter. It depends on the size of the head and on the GPU, so it has to be
+				measured for each pair, and it will not be 64 everywhere.
+			</p>
+			<p>
 				This bites sooner than it sounds. With 8 requests in flight and 4 positions to verify in each, one
-				speculative step is already 32 rows, where the lead is down to 2×. A first pass that reads its copy
-				once for the whole batch would fix it. It has not been written.
+				speculative step is already 32 rows, where the lead is down to 2×.
+			</p>
+			<p>
+				The weakness is in this kernel, not in 4-bit weights. On the same GPU, vLLM's plain INT4 head
+				takes 1.09 ms at batch 64, where the stock head and two passes both take 2.08 ms. A first pass
+				that reads its copy once for the whole batch would fix it. It has not been written.
 			</p>
 
 			<h2>The same kernel on a search problem</h2>

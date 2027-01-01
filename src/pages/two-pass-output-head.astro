@@ -234,7 +234,8 @@ const pageDescription =
 				</div>
 				<p class="tp-result" aria-live="polite" id="tp-result"></p>
 				<p class="tp-cap">
-					The slider is arithmetic on those two numbers. The measured point is 17.04 → 16.08 ms.
+					The slider is arithmetic on two measurements: a 1.44 ms head inside 17.04 ms per token. At 3× it
+					lands on the measured result, 16.08 ms.
 				</p>
 			</div>
 
@@ -699,15 +700,17 @@ const pageDescription =
 	drawSpec();
 	drawBatch();
 
+	// Measured: time per token with the stock head, and the stock head alone at batch 8, in ms.
+	const STEP_MS = 17.04, HEAD_MS = 1.438;
 	const SPEEDS = [1, 1.5, 2, 3, 5, 10, 50, Infinity];
 	function drawSpeed() {
 		const s = SPEEDS[Number(($('tp-speed') as HTMLInputElement).value)];
-		const head = 1.4 / s;
+		const head = HEAD_MS / s;
 		const label = s === Infinity ? 'infinite' : `${s}×`;
 		$('tp-speed-out').textContent = label;
 		$('tp-speed').setAttribute('aria-valuetext', label);
-		$('tp-head').style.width = `${(head / 17) * 100}%`;
-		$('tp-result').innerHTML = `Time per token: <strong>${(15.6 + head).toFixed(1)} ms</strong>, or <strong>${(((1.4 - head) / 17) * 100).toFixed(1)}%</strong> less time.`;
+		$('tp-head').style.width = `${(head / STEP_MS) * 100}%`;
+		$('tp-result').innerHTML = `Time per token: <strong>${(STEP_MS - HEAD_MS + head).toFixed(2)} ms</strong>, or <strong>${(((HEAD_MS - head) / STEP_MS) * 100).toFixed(1)}%</strong> less time.`;
 	}
 
 	function drawAngle() {

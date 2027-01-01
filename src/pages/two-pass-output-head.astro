@@ -4,7 +4,7 @@ import Footer from '../components/Footer.astro';
 import { SITE_TITLE } from '../consts';
 import previewImage from '../assets/two-pass-og.png';
 
-const pageTitle = 'A 3× Faster LLM Output Head Yields 6% Faster Greedy Decoding';
+const pageTitle = 'A 3× Faster LLM Output Head Yields 5.6% Faster Greedy Decoding';
 const raceRows = [
 	{ word: 'Paris', keep: 'winner' },
 	{ word: 'Lyon', keep: 'checked' },
@@ -18,7 +18,7 @@ const raceRows = [
 	{ word: '42' },
 ];
 const pageDescription =
-	'Multi-pass ranking from search, applied to an LLM output head. The kernel got 3× faster and greedy decoding 6% faster. An interactive walkthrough with measurements from vLLM.';
+	'Multi-pass ranking from search, applied to an LLM output head. The kernel got 3× faster and greedy decoding 5.6% faster. An interactive walkthrough with measurements from vLLM.';
 ---
 
 <!doctype html>
@@ -29,7 +29,7 @@ const pageDescription =
 	<body>
 		<main class="tp">
 			<p class="tp-kicker">December 2026 · Qwen3-4B on vLLM 0.35.0</p>
-			<h1>A 3× faster LLM output head yields 6% faster greedy decoding</h1>
+			<h1>A 3× faster LLM output head yields 5.6% faster greedy decoding</h1>
 			<p class="tp-lede">
 				To emit one token under greedy decoding, Qwen3-4B scores all 151,936 tokens in its vocabulary at
 				full precision, then keeps exactly one.
@@ -200,7 +200,7 @@ const pageDescription =
 				rules out all but about 180 of the 151,936 tokens.
 			</p>
 
-			<h2>3× in the kernel, 6% in the server</h2>
+			<h2>3× in the kernel, 5.6% in the server</h2>
 			<p>
 				On hidden states captured from Qwen3-4B, the two-pass head takes 0.43 ms where the stock head takes
 				1.47 ms. Across batch sizes 1 to 16 it is 3.0–3.4× faster.

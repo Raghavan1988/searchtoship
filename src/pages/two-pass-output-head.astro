@@ -75,8 +75,8 @@ const pageDescription =
 			<h2>Where the time goes</h2>
 			<p>
 				The head is a 778 MB matrix, and scoring one token means pulling all of it through the GPU. At
-				small batch sizes most of the time goes to moving those bytes. A 4-bit copy of the same matrix is
-				205 MB.
+				small batch sizes most of the time goes to moving those bytes. A 4-bit copy of the same matrix,
+				with its scales and error lengths, is 205 MB.
 			</p>
 			<p>
 				Each bar below is the data read for one vocabulary row. A full scan reads every row whole. Two

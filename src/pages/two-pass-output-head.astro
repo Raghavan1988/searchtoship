@@ -394,7 +394,8 @@ const pageDescription =
 						dimensions and widened to cover floating-point rounding.
 					</li>
 					<li>
-						"Same token" means the token this kernel returns when it scans everything. Skipping changed
+						"Same token" means the token this kernel returns when it scans everything, with ties going
+						to the lowest token id. Skipping changed
 						none of 292,602 served tokens. vLLM's head adds the same products in another order and
 						differed on 3, and a separate reference scorer disagreed with the kernel on 1 of those 3.
 					</li>

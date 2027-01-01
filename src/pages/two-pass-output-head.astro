@@ -47,6 +47,7 @@ const pageDescription =
 		<main class="tp" id="top">
 			<p class="tp-kicker">December 2026 · Qwen3-4B on vLLM 0.35.0</p>
 			<h1>A 3× faster LLM output head yields 5.6% faster greedy decoding</h1>
+			<p class="tp-byline">{SITE_TITLE}</p>
 			<figure class="tp-flow">
 				<svg viewBox="60 5 570 150" role="img" aria-label="Vocabulary rows narrowing to a shortlist and then to one winning token">
 					{Array.from({ length: 27 }, (_, i) => (
@@ -268,8 +269,8 @@ const pageDescription =
 				stock head takes 1.44 ms, which is 3.0×. The ratio is 3.4× at batch 1 and still 3.0× at batch 16.
 			</p>
 			<p>
-				Inside vLLM, time per output token went from 17.04 to 16.08 ms, which is 5.6%. This is Amdahl's
-				law and nothing subtler. The head is about 1.4 ms of a 17 ms decode step, so a head that took no
+				Inside vLLM, time per output token went from 17.04 to 16.08 ms, which is 5.6%. The result is
+				consistent with Amdahl’s law. The head is about 1.4 ms of a 17 ms decode step, so a head that took no
 				time at all would save 8%.
 			</p>
 			<p>
@@ -457,7 +458,7 @@ const pageDescription =
 			</p>
 			<p>
 				Over the three runs, stock vLLM and two-pass each got 3,073 answers right and calibrated INT4 got
-				3,054. The ranges overlap, so these runs do not show whether the heads differ in accuracy.
+				3,054. These three runs do not establish whether the heads differ in task accuracy.
 			</p>
 			<p>
 				The tokens are another matter. Calibrated INT4 differed from vLLM on 1,745 decisions and two-pass
@@ -551,6 +552,7 @@ const pageDescription =
 	.tp h2 { font-size: 1.5rem; line-height: 1.25; margin: 3rem 0 0.6rem; }
 	.tp p { margin: 0.7rem 0; }
 	.tp .tp-kicker { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.5rem; }
+	.tp .tp-byline { font-size: 1rem; margin: 0 0 1rem; }
 	.tp .tp-lede { font-size: 1.15rem; color: #454b55; }
 	.tp-funnels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.25rem 0; }
 	.tp-funnel { text-align: center; }

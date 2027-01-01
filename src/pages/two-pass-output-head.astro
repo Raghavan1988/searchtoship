@@ -17,6 +17,22 @@ const raceRows = [
 	{ word: 'banana' },
 	{ word: '42' },
 ];
+const sections = [
+	{ id: 'top', label: 'Introduction' },
+	{ id: 'ranking', label: 'Search and recsys' },
+	{ id: 'time', label: 'Where the time goes' },
+	{ id: 'rule', label: 'The rule' },
+	{ id: 'bound', label: 'Cauchy–Schwarz' },
+	{ id: 'results', label: 'Results' },
+	{ id: 'speculative', label: 'Speculative decoding' },
+	{ id: 'batch', label: 'Batch size' },
+	{ id: 'blocks', label: 'Blocks of 16' },
+	{ id: 'search', label: 'On a search problem' },
+	{ id: 'int4', label: 'Plain INT4 head' },
+	{ id: 'top512', label: 'Top-512' },
+	{ id: 'carries', label: 'What carries over' },
+	{ id: 'fineprint', label: 'Setup and fine print' },
+];
 const pageDescription =
 	'Multi-pass ranking from search, applied to an LLM output head. The kernel got 3× faster and greedy decoding 5.6% faster. An interactive walkthrough with measurements from vLLM.';
 ---
@@ -27,7 +43,7 @@ const pageDescription =
 		<BaseHead title={`${pageTitle} | ${SITE_TITLE}`} description={pageDescription} image={previewImage} />
 	</head>
 	<body>
-		<main class="tp">
+		<main class="tp" id="top">
 			<p class="tp-kicker">December 2026 · Qwen3-4B on vLLM 0.35.0</p>
 			<h1>A 3× faster LLM output head yields 5.6% faster greedy decoding</h1>
 			<p class="tp-lede">
@@ -50,8 +66,14 @@ const pageDescription =
 				never produced, so there is nothing to sample from.
 			</p>
 			<p><a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and raw measurements →</a></p>
+			<details class="tp-toc">
+				<summary>On this page</summary>
+				<nav aria-label="On this page">
+					{sections.map(({ id, label }) => <a href={`#${id}`}>{label}</a>)}
+				</nav>
+			</details>
 
-			<h2>Borrowed from search and recsys</h2>
+			<h2 id="ranking">Borrowed from search and recsys</h2>
 			<div class="tp-funnels">
 				<div class="tp-funnel">
 					<h3>Search and recsys</h3>
@@ -77,7 +99,7 @@ const pageDescription =
 				from the model, it never picked a different token.
 			</p>
 
-			<h2>Where the time goes</h2>
+			<h2 id="time">Where the time goes</h2>
 			<p>
 				The head is a 778 MB matrix, and scoring one token means pulling all of it through the GPU. At
 				small batch sizes most of the time goes to moving those bytes. A 4-bit copy of the same matrix,
@@ -124,7 +146,7 @@ const pageDescription =
 				tokens of context instead of 31,744.
 			</p>
 
-			<h2>The rule, on four candidates</h2>
+			<h2 id="rule">The rule, on four candidates</h2>
 			<p>
 				Every rough score comes with a range that the exact score must fall in. Below, A has the best
 				rough score, so it is scored exactly first and comes out at 12. From then on a candidate matters
@@ -175,7 +197,7 @@ const pageDescription =
 				<p class="tp-cap">Runs in the browser on random 64-dimensional vectors, not on model weights.</p>
 			</div>
 
-			<h2>The ranges come from Cauchy–Schwarz</h2>
+			<h2 id="bound">The ranges come from Cauchy–Schwarz</h2>
 			<p>
 				The ranges are not estimates. Write <em>x</em> for the query and <em>e</em> for whatever the
 				4-bit copy lost from one row of weights. The rough score is off by exactly <em>x·e</em>, and a
@@ -216,7 +238,7 @@ const pageDescription =
 				180 of the 151,936 tokens on average.
 			</p>
 
-			<h2>3× in the kernel, 5.6% in the server</h2>
+			<h2 id="results">3× in the kernel, 5.6% in the server</h2>
 			<p>
 				On hidden states captured from Qwen3-4B, at batch 8, the two-pass head takes 0.48 ms where the
 				stock head takes 1.44 ms, which is 3.0×. The ratio is 3.4× at batch 1 and still 3.0× at batch 16.
@@ -256,7 +278,7 @@ const pageDescription =
 				<span class="tp-repro-link">how-to-repro.md →</span>
 			</a>
 
-			<h2>Speculative decoding runs the head more often</h2>
+			<h2 id="speculative">Speculative decoding runs the head more often</h2>
 			<p>
 				A small draft model proposes a few tokens and the large model verifies them in one step. Every
 				proposal is a full scan of the vocabulary, and so is every position the large model verifies. More
@@ -287,7 +309,7 @@ const pageDescription =
 			</p>
 			<p class="tp-cap">Qwen3-0.6B drafting for Qwen3-4B, 3 draft tokens per round, 8 requests in flight.</p>
 
-			<h2>Past batch 16 the lead erodes</h2>
+			<h2 id="batch">Past batch 16 the lead erodes</h2>
 			<p>
 				The kernel has a structural weakness. A matmul reads the weights once and reuses them for every row
 				in the batch. This kernel handles 16 rows per pass over its 4-bit copy. Batch 17 means reading the
@@ -326,7 +348,7 @@ const pageDescription =
 				that reads its copy once for the whole batch would fix it. It has not been written.
 			</p>
 
-			<h2>Inside the kernel: blocks of 16</h2>
+			<h2 id="blocks">Inside the kernel: blocks of 16</h2>
 			<p>
 				The kernel does not decide token by token. It splits the vocabulary into 9,496 blocks of 16
 				neighbouring tokens, and keeps or skips a whole block at a time.
@@ -378,7 +400,7 @@ const pageDescription =
 				real score and twelve got one. Sixteen was a design choice. Other block sizes were not benchmarked.
 			</p>
 
-			<h2>The same kernel on a search problem</h2>
+			<h2 id="search">The same kernel on a search problem</h2>
 			<p>
 				The idea came from search, so the kernel was pointed back at it: find the best of 1,048,576 passage
 				embeddings from Natural Questions. Here the scan is the whole job and nothing dilutes the gain. It
@@ -390,7 +412,7 @@ const pageDescription =
 				true best on all 1,024 and took about 3.5 times as long.
 			</p>
 
-			<h2>A plain INT4 head is just as fast</h2>
+			<h2 id="int4">A plain INT4 head is just as fast</h2>
 			<p>
 				The obvious objection is to skip the second pass. Quantize the head to 4 bits, take whatever wins,
 				and live with the occasional different token. vLLM can already do this, and with a calibrated copy
@@ -422,7 +444,7 @@ const pageDescription =
 				matching accuracy is enough, calibrated INT4 is simpler and a hair faster.
 			</p>
 
-			<h2>Top-512 is a harder problem than top-1</h2>
+			<h2 id="top512">Top-512 is a harder problem than top-1</h2>
 			<p>
 				Everything above picks a single winner, and a single winner usually stands clear of the field.
 				Sparse attention needs the best 512 keys out of tens of thousands. The 512th and 513th scores are
@@ -434,7 +456,7 @@ const pageDescription =
 				bytes only. No kernel exists for it.
 			</p>
 
-			<h2>What carries over</h2>
+			<h2 id="carries">What carries over</h2>
 			<p>
 				Multi-pass ranking moved from search into an LLM without trouble. What it buys depends on how much
 				of the work was ranking to begin with: all of it in embedding search, 8% of a decode step here.
@@ -444,7 +466,7 @@ const pageDescription =
 				implementation with its losses measured next to its wins.
 			</p>
 
-			<details>
+			<details id="fineprint">
 				<summary>Setup and fine print</summary>
 				<ul>
 					<li>
@@ -594,6 +616,16 @@ const pageDescription =
 	.tp-repro-link { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; font-weight: 700; color: #fff; }
 	.tp details { font-size: 0.9rem; }
 	.tp summary { cursor: pointer; font-weight: 700; }
+	.tp h2, .tp #fineprint { scroll-margin-top: 1rem; }
+	.tp .tp-toc { margin: 1.5rem 0 0; padding: 0.7rem 0; border-block: 1px solid var(--line); }
+	.tp-toc summary { font-size: 0.78rem; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+	.tp-toc nav { display: block; margin-top: 0.6rem; }
+	.tp-toc a { display: block; padding: 0.28rem 0 0.28rem 0.75rem; border-left: 2px solid var(--line); font-size: 0.9rem; line-height: 1.4; color: var(--muted); text-decoration: none; }
+	.tp-toc a:hover, .tp-toc a[aria-current] { color: var(--ink); border-left-color: var(--orange); }
+	.tp-toc a[aria-current] { font-weight: 700; }
+	@media (min-width: 1260px) {
+		.tp .tp-toc { position: fixed; top: 5.5rem; left: calc(50% - 380px - 222px); width: 190px; max-height: calc(100vh - 7rem); overflow: auto; margin: 0; padding: 0; border: 0; }
+	}
 	@media (max-width: 560px) {
 		.tp-funnels { gap: 0.8rem; }
 		.tp-stats strong { font-size: 1.05rem; }
@@ -604,6 +636,31 @@ const pageDescription =
 
 <script>
 	const $ = (id: string) => document.getElementById(id)!;
+
+	// Contents list: open in the side gutter on wide screens, collapsed in the flow on narrow ones.
+	const toc = document.querySelector<HTMLDetailsElement>('.tp-toc')!;
+	const wide = matchMedia('(min-width: 1260px)');
+	const fitToc = () => { toc.open = wide.matches; };
+	fitToc();
+	wide.addEventListener('change', fitToc);
+	const tocLinks = [...toc.querySelectorAll('a')];
+	const tocTargets = tocLinks.map((a) => $(a.hash.slice(1)));
+	let tocAt = -1;
+	function markToc() {
+		let next = 0;
+		const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+		tocTargets.forEach((el, i) => { if (el.getBoundingClientRect().top <= (atEnd ? innerHeight : 90)) next = i; });
+		if (next === tocAt) return;
+		tocLinks[tocAt]?.removeAttribute('aria-current');
+		tocLinks[next].setAttribute('aria-current', 'location');
+		tocAt = next;
+	}
+	markToc();
+	addEventListener('scroll', markToc, { passive: true });
+	tocLinks.forEach((a) => a.addEventListener('click', () => {
+		if (a.hash === '#fineprint') ($('fineprint') as HTMLDetailsElement).open = true;
+		if (!wide.matches) toc.open = false;
+	}));
 	const N = 120, D = 64, G = 16;
 	type Vec = number[];
 	let query: Vec = [];

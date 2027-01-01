@@ -27,10 +27,11 @@ const sections = [
 	{ id: 'speculative', label: 'Speculative decoding' },
 	{ id: 'batch', label: 'Batch size' },
 	{ id: 'blocks', label: 'Blocks of 16' },
-	{ id: 'search', label: 'On a search problem' },
 	{ id: 'int4', label: 'Plain INT4 head' },
+	{ id: 'search', label: 'On a search problem' },
 	{ id: 'top512', label: 'Top-K' },
 	{ id: 'carries', label: 'What carries over' },
+	{ id: 'references', label: 'References' },
 	{ id: 'fineprint', label: 'Setup and fine print' },
 ];
 const pageDescription =
@@ -420,19 +421,6 @@ const pageDescription =
 				real score and eight got one. Sixteen was a design choice. Other block sizes were not benchmarked.
 			</p>
 
-			<h2 id="search">The same kernel on a search problem</h2>
-			<aside class="tp-note"><b>Data</b>1,048,576 passage embeddings from Natural Questions, 768 dimensions each, and 1,024 queries.</aside>
-			<p>
-				The idea came from search, so the kernel was pointed back at it: find the best of 1,048,576 passage
-				embeddings from Natural Questions. Here the scan is the whole job and nothing dilutes the gain. It
-				takes <strong>0.86 ms against 2.95 ms</strong> for a matmul and argmax, which is 3.4×.
-			</p>
-			<p>
-				There is a catch. The kernel reproduces a 16-bit scorer, rounding included. On 28 of 1,024 queries
-				that scorer picks a passage slightly below the true best. FAISS's exact GPU search returned the
-				true best on all 1,024 and took about 3.5 times as long.
-			</p>
-
 			<h2 id="int4">A plain INT4 head is just as fast</h2>
 			<aside class="tp-note"><b>Choosing</b>If output is compared token for token, use two passes. If matching accuracy is enough, calibrated INT4 is simpler.</aside>
 			<p>
@@ -466,6 +454,19 @@ const pageDescription =
 				matching accuracy is enough, calibrated INT4 is simpler and a hair faster.
 			</p>
 
+			<h2 id="search">The same kernel on a search problem</h2>
+			<aside class="tp-note"><b>Data</b>1,048,576 passage embeddings from Natural Questions, 768 dimensions each, and 1,024 queries.</aside>
+			<p>
+				The idea came from search, so the kernel was pointed back at it and applied to exhaustive GPU
+				retrieval: find the best of 1,048,576 passage embeddings from Natural Questions. Here the scan is the whole job and nothing dilutes the gain. It
+				takes <strong>0.86 ms against 2.95 ms</strong> for a matmul and argmax, which is 3.4×.
+			</p>
+			<p>
+				There is a catch. The kernel reproduces a 16-bit scorer, rounding included. On 28 of 1,024 queries
+				that scorer picks a passage slightly below the true best. FAISS's exact GPU search returned the
+				true best on all 1,024 and took about 3.5 times as long.
+			</p>
+
 			<h2 id="top512">Top-K is a harder problem than top-1</h2>
 			<aside class="tp-note"><b>Not timed</b>Measured in bytes on tensors captured from Qwen4-35B-A3B, so there is no speed number.</aside>
 			<p>
@@ -485,11 +486,17 @@ const pageDescription =
 			<aside class="tp-note"><b>Prior art</b>The method is not new, and no claim of novelty is made.</aside>
 			<p>
 				Multi-pass ranking moved from search into an LLM without trouble. What it buys depends on how much
-				of the work was ranking to begin with: all of it in embedding search, 8% of a decode step here.
+				of the work was ranking to begin with.
 			</p>
 			<p>
-				None of the pieces are new. Bound-then-rescore is old in exact retrieval (<a href="https://doi.org/10.1145/3035918.3064009">FEXIPRO</a>, 2017), and <a href="https://github.com/englishnoob999/LightHead">LightHead</a>, <a href="https://github.com/liushiyi1994/certint4">CertINT4</a> and <a href="https://github.com/vllm-project/vllm/pull/60566">vLLM #60566</a> apply it to output heads. What this adds is one
-				implementation with its losses measured next to its wins.
+				None of the pieces are new. What this adds is one implementation with its losses measured next to
+				its wins.
+			</p>
+
+			<h2 id="references">References</h2>
+			<aside class="tp-note"><b>Closest work</b>LightHead, CertINT4 and vLLM #60566 apply the same idea to output heads.</aside>
+			<p>
+				Exact top-k from score bounds goes back to <a href="https://arxiv.org/abs/cs/0204046">Fagin, Lotem and Naor</a>, and <a href="https://doi.org/10.1145/3035918.3064009">FEXIPRO</a> (2017) applied bound-then-rescore to exact inner-product retrieval. <a href="https://arxiv.org/abs/1810.12406">Learning to Screen</a> (2019) screened a large output vocabulary approximately. For LLM output heads, <a href="https://github.com/englishnoob999/LightHead">LightHead</a>, <a href="https://github.com/liushiyi1994/certint4">CertINT4</a>, <a href="https://github.com/GodGMN/tintero/pull/202">tintero #202</a> and <a href="https://github.com/vllm-project/vllm/pull/60566">vLLM #60566</a> screen with a cheap pass and rescore the survivors, and <a href="https://github.com/vllm-project/vllm/pull/62708">vLLM #62708</a> quantizes the head alone to INT4. For sparse-attention indexers, <a href="https://arxiv.org/abs/2610.13990">DoSA</a> prunes with certified bounds, while <a href="https://arxiv.org/abs/2612.17562">LIGER</a> and <a href="https://arxiv.org/abs/2611.25078">Twindex</a> rescore an approximate shortlist.
 			</p>
 
 			<details id="fineprint">
@@ -709,10 +716,13 @@ const pageDescription =
 	const tocLinks = [...toc.querySelectorAll('a')];
 	const tocTargets = tocLinks.map((a) => $(a.hash.slice(1)));
 	let tocAt = -1;
+	// The last sections cannot reach the top of the window, so a clicked link stays marked until the reader scrolls.
+	let tocPin = -1;
 	function markToc() {
 		let next = 0;
 		const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
 		tocTargets.forEach((el, i) => { if (el.getBoundingClientRect().top <= (atEnd ? innerHeight : 90)) next = i; });
+		if (tocPin >= 0) next = tocPin;
 		if (next === tocAt) return;
 		tocLinks[tocAt]?.removeAttribute('aria-current');
 		tocLinks[next].setAttribute('aria-current', 'location');
@@ -720,7 +730,12 @@ const pageDescription =
 	}
 	markToc();
 	addEventListener('scroll', markToc, { passive: true });
-	tocLinks.forEach((a) => a.addEventListener('click', () => {
+	['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach((e) => addEventListener(e, () => { tocPin = -1; }, { passive: true }));
+	tocLinks.forEach((a, i) => a.addEventListener('click', () => {
+		tocPin = i;
+		markToc();
+		const head = tocTargets[i].querySelector('summary') ?? tocTargets[i];
+		if (i > 0) head.animate([{ backgroundColor: '#f3cdb5' }, { backgroundColor: 'transparent' }], { duration: 1600, easing: 'ease-in' });
 		if (a.hash === '#fineprint') ($('fineprint') as HTMLDetailsElement).open = true;
 		if (!wide.matches) toc.open = false;
 	}));

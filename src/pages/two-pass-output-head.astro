@@ -66,8 +66,8 @@ const pageDescription =
 			</figure>
 			<aside class="tp-note"><b>Experimental setup</b>Qwen3-4B in BF16 on an RTX 4090 Laptop GPU. Greedy decoding in vLLM 0.35.0 with 8 concurrent requests.</aside>
 			<p class="tp-lede">
-				To emit one token under greedy decoding, Qwen3-4B scores all 151,936 tokens in its vocabulary at
-				full precision, then keeps exactly one.
+				To emit one token under greedy decoding, Qwen3-4B scores all 151,936 tokens in its vocabulary with
+				its original BF16 weights, then keeps exactly one.
 			</p>
 			<p class="tp-lede">
 				Most search engines and recommendation systems do not rank that way. They rank in rounds. A
@@ -76,7 +76,7 @@ const pageDescription =
 			</p>
 			<p>
 				This page does the same to the output head: a cheap pass over all 151,936 tokens, then the
-				full-precision scorer on the few that survive. That step got about 3× faster, and time per served
+				BF16 scorer on the few that survive. That step got about 3× faster, and time per served
 				token fell 5.6%. Both numbers are explained below, along with the cases where the method gains
 				nothing or loses.
 			</p>
@@ -108,19 +108,23 @@ const pageDescription =
 					<div class="tp-stage" style="width:100%">151,936 tokens</div>
 					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>4-bit score</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
 					<div class="tp-stage tp-mid" style="width:58%">~180 tokens on average</div>
-					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>full-precision score</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>BF16 score</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
 					<div class="tp-stage tp-end" style="width:32%">1 token</div>
 				</div>
 			</div>
 			<p>
 				The analogy breaks in one place. A search shortlist is a bet, and the best document sometimes
-				misses it. The shortlist here comes with a proof that the winner is on it, so the model emits the
-				token a full scan would have picked. Checked against a full scan on 14,386 hidden states captured
-				from the model, it never picked a different token.
+				misses it. Here the score bounds guarantee that the winner is on the shortlist.
+			</p>
+			<p>
+				The winner means the token this kernel's own full scan would return, with ties going to the lowest
+				token id. That is what “exact” means on this page. The two agreed on all 14,386 hidden states
+				captured from the model. Stock vLLM adds the same products in a different order, so it can pick a
+				different token on a near-tie.
 			</p>
 
 			<h2 id="time">Where the time goes</h2>
-			<aside class="tp-note"><b>Memory traffic</b>A full scan reads 778 MB of weights per token. Two passes read 206 MB.</aside>
+			<aside class="tp-note"><b>Memory traffic</b>At batch 1, the estimated weight data read per token falls from 778 MB to about 206 MB.</aside>
 			<p>
 				The head is a 778 MB matrix, and scoring one token means pulling all of it through the GPU. At
 				small batch sizes most of the time goes to moving those bytes. A 4-bit copy of the same matrix,
@@ -143,18 +147,20 @@ const pageDescription =
 					))}
 					<span class="tp-r-more">…and 151,926 more rows</span>
 					<span></span>
-					<p class="tp-r-total"><b id="tp-r-ta">1.47 ms</b>778 MB read</p>
-					<p class="tp-r-total"><b id="tp-r-tb">0.43 ms</b>206 MB read</p>
+					<p class="tp-r-total"><b id="tp-r-ta">1.47 ms</b>778 MB of weights</p>
+					<p class="tp-r-total"><b id="tp-r-tb">0.43 ms</b>≈206 MB of weights</p>
 				</div>
 				<div class="tp-legend">
 					<span class="tp-l-low">4-bit read</span>
-					<span class="tp-l-check">full-precision read</span>
+					<span class="tp-l-check">BF16 read</span>
 				</div>
 				<div class="tp-controls tp-r-play">
 					<button id="tp-auto-race" class="tp-auto" type="button">Pause</button>
 				</div>
 				<p class="tp-cap">
-					Ten made-up rows stand in for 151,936. The times and megabytes are measured on Qwen3-4B at batch 1.
+					Ten made-up rows stand in for 151,936. The times are measured on Qwen3-4B at batch 1.
+					The megabytes are estimates from tensor sizes and the average number of rows rescored, not
+					measured traffic.
 				</p>
 			</div>
 			<p>
@@ -342,9 +348,9 @@ const pageDescription =
 					<input id="tp-batch" type="range" min="0" max="10" value="0" step="1" />
 					<button id="tp-auto-batch" class="tp-auto" type="button">Pause</button>
 				</div>
-				<p class="tp-sub">4-bit copies read: <strong id="tp-b-reads"></strong></p>
+				<p class="tp-sub">Estimated 4-bit weights read: <strong id="tp-b-reads"></strong></p>
 				<div class="tp-copies" id="tp-copies" aria-hidden="true"></div>
-				<p class="tp-cap tp-linecap">Dashed line: the full weights, read once (778 MB)</p>
+				<p class="tp-cap tp-linecap">Dashed line: one pass over the BF16 weights (778 MB)</p>
 				<p class="tp-sub">Measured time</p>
 				<div class="tp-bytes">
 					<div><span>Normal head</span><i id="tp-b-n"></i><b id="tp-b-nt"></b></div>
@@ -390,14 +396,14 @@ const pageDescription =
 				<p class="tp-cap">The ten tokens and scores of Example 2, in blocks of 2. The real kernel has 151,936 tokens in blocks of 16.</p>
 			</div>
 			<p>
-				Nothing is copied or rearranged for the second pass. The full-precision weights stay where the
+				Nothing is copied or rearranged for the second pass. The original BF16 weights stay where the
 				model put them: one row of 2,560 numbers per token, in token order. Block 7 is tokens 112 to 127,
 				so its 16 rows start at row 112 and run on without a gap.
 			</p>
 			<div class="tp-mem" aria-hidden="true">
 				<i>…</i><i>block 6</i><i class="on">block 7</i><i>block 8</i><i>…</i>
 			</div>
-			<p class="tp-cap">The full-precision weights in token order. Block 7 is rows 112 to 127, one stretch of 80 KB.</p>
+			<p class="tp-cap">The original BF16 weights in token order. Block 7 is rows 112 to 127, one stretch of 80 KB.</p>
 			<p>
 				The kernel works out that address from the block number and reads the stretch in place. There
 				is no list of survivors and no smaller matrix to build. On average it reads 11 blocks, which is
@@ -426,28 +432,36 @@ const pageDescription =
 			<p>
 				The obvious objection is to skip the second pass. Quantize the head to 4 bits, take whatever wins,
 				and live with the occasional different token. vLLM can already do this, and with a calibrated copy
-				it is 0.5% faster than two passes.
+				it is slightly faster than two passes.
+			</p>
+			<p>
+				The table comes from a larger run than the 5.6% above: all 1,119 held-out GSM8K questions, up to
+				512 output tokens each. In this run two-pass cut time per token by 5.7%.
 			</p>
 			<div class="tp-scroll">
 				<table>
 					<thead>
-						<tr><th>Output head</th><th>ms per token</th><th>Correct answers</th><th>Tokens changed</th></tr>
+						<tr><th>Output head</th><th>ms per token</th><th>Correct of 1,119</th><th>Tokens differing from vLLM</th></tr>
 					</thead>
 					<tbody>
-						<tr><td>vLLM default</td><td>17.04</td><td>1,016–1,026</td><td>–</td></tr>
-						<tr class="tp-hi"><td>Two-pass</td><td>16.08</td><td>1,020–1,025</td><td>0.001%</td></tr>
-						<tr><td>INT4, calibrated</td><td>16.00</td><td>1,012–1,018</td><td>0.59%</td></tr>
+						<tr><td>vLLM default</td><td>17.299</td><td>1,019–1,027</td><td>–</td></tr>
+						<tr class="tp-hi"><td>Two-pass</td><td>16.305</td><td>1,023–1,026</td><td>4 of 292,727</td></tr>
+						<tr><td>INT4, calibrated</td><td>16.250</td><td>1,014–1,025</td><td>1,745 of 293,778</td></tr>
 					</tbody>
 				</table>
 			</div>
 			<p class="tp-cap">
-				GSM8K, 1,119 held-out questions. Times are medians of three runs. Correct answers are the range over
-				three runs. Tokens changed is measured against vLLM's own head.
+				Three runs per head on the same questions. Times are the median of the three per-run medians, and
+				correct answers are the range. Differing tokens were counted in separate verification runs on the
+				same hidden states.
 			</p>
 			<p>
-				On accuracy the three cannot be told apart, because the ranges overlap. The tokens are another
-				matter. Calibrated INT4 changed 1,745 of 293,778. Two-pass changed 3 of 292,602, each one a
-				near-tie that flipped on the order of floating-point additions.
+				Over the three runs, stock vLLM and two-pass each got 3,073 answers right and calibrated INT4 got
+				3,054. The ranges overlap, so these runs do not show whether the heads differ in accuracy.
+			</p>
+			<p>
+				The tokens are another matter. Calibrated INT4 differed from vLLM on 1,745 decisions and two-pass
+				on 4. Turning pruning off changed none of the kernel's 292,727 decisions.
 			</p>
 			<p>
 				So the case for two passes is narrow. It is for output that gets compared token for token. If
@@ -512,14 +526,17 @@ const pageDescription =
 						dimensions and widened to cover floating-point rounding.
 					</li>
 					<li>
-						"Same token" means the token this kernel returns when it scans everything, with ties going
-						to the lowest token id. Skipping changed
-						none of 292,602 served tokens. vLLM's head adds the same products in another order and
-						differed on 3, and a separate reference scorer disagreed with the kernel on 1 of those 3.
+						An earlier verification run failed its check against an independent scorer. The kernel differed
+						from vLLM on 3 of 292,602 tokens, and on 1 of those 3 it also differed from that scorer, because
+						of rounding. Pruning had changed none of them.
 					</li>
 					<li>
-						Timings are from 30–31 December 2026, after a fix for extremely small weights. The
-						correct-answer ranges are from 29 December, before that fix.
+						The pass criterion was then changed: every pruned decision is compared with the kernel's own full
+						scan, and disagreements with the independent scorer are reported as a count. The <a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search/blob/main/docs/METHOD.md">verification notes</a> explain the change.
+					</li>
+					<li>
+						The 5.6% comes from 128 requests of up to 256 output tokens, run on 30 December 2026. The INT4
+						table comes from the 1,119-question run on 31 December. Both are in the <a href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search/blob/main/docs/RESULTS.md#7-after-an-outside-review-the-fixes-and-the-measurements-repeated">run records</a>.
 					</li>
 				</ul>
 			</details>

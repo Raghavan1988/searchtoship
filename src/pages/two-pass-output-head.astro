@@ -166,7 +166,7 @@ const pageDescription =
 				tokens of context instead of 31,744.
 			</p>
 
-			<h2 id="rule">The rule, on an easy token and a hard one</h2>
+			<h2 id="rule">The rule, on two examples</h2>
 			<aside class="tp-note"><b>The bar</b>The best rough score is scored exactly first. Every other token has to reach that score to stay in.</aside>
 			<p>
 				Every rough score comes with a limit on how high the exact score could be. The token with the
@@ -178,6 +178,7 @@ const pageDescription =
 					What this shows: why a token can be cut safely, and why the first-pass leader is not always the
 					winner.
 				</p>
+				<div class="tk-head"><small id="tp-tk-kind"></small><b id="tp-tk-pass"></b></div>
 				<p class="tp-prompt" id="tp-tk-prompt"></p>
 				<div class="tp-tk" id="tp-tk">
 					<div class="tk-bar" id="tp-tk-bar"><b></b></div>
@@ -207,7 +208,7 @@ const pageDescription =
 				<p class="tp-cap">Illustrative scores for ten tokens per prompt, not measured logits.</p>
 			</div>
 			<p>
-				On the hard token, a head that trusts its 4-bit scores would have answered “sunny”. On a real
+				In Example 2, a head that trusts its 4-bit scores would have answered “sunny”. On a real
 				token the same rule runs over 151,936 candidates, and about 180 of them survive on average.
 			</p>
 
@@ -235,12 +236,12 @@ const pageDescription =
 					<line class="cs-range" x1="50" y1="170" x2="290" y2="170"></line>
 					<line class="cs-mid" x1="170" y1="160" x2="170" y2="180"></line>
 					<circle id="tp-cs-dot" cy="170" r="8"></circle>
-					<text x="50" y="203" text-anchor="middle">30.3</text>
-					<text x="170" y="203" text-anchor="middle">rough: 30.8</text>
-					<text x="290" y="203" text-anchor="middle">31.3</text>
+					<text x="50" y="203" text-anchor="middle">9.6</text>
+					<text x="170" y="203" text-anchor="middle">rough: 10.9</text>
+					<text x="290" y="203" text-anchor="middle">12.2</text>
 				</svg>
 				<p class="tp-result" aria-live="polite" id="tp-cs-result"></p>
-				<p class="tp-cap">Here ‖x‖ = 10 and ‖e‖ = 0.05, so the score can move by 0.5 at most. Arrows not to scale.</p>
+				<p class="tp-cap">This is “Lyon” from Example 1. Here ‖x‖ = 10 and ‖e‖ = 0.13, so its score can move by 1.3 at most. Its exact score, 11.2, sits at about 77°. Arrows not to scale.</p>
 			</div>
 			<p>
 				The kernel never learns the angle, since computing it costs as much as the exact score. It needs
@@ -302,7 +303,7 @@ const pageDescription =
 				scans per token means more for a faster head to save, at least on paper.
 			</p>
 			<div class="tp-panel">
-				<p class="tp-prompt">Two plus two is <span id="tp-sp-out"></span></p>
+				<p class="tp-prompt">The capital of France is <span id="tp-sp-out"></span></p>
 				<div class="tp-spec">
 					<span>Draft proposes</span><b id="tp-d0"></b><b id="tp-d1"></b><b id="tp-d2"></b><i></i>
 					<span>Large model verifies</span><b id="tp-t0"></b><b id="tp-t1"></b><b id="tp-t2"></b><b id="tp-t3"></b>
@@ -385,7 +386,7 @@ const pageDescription =
 					<span id="tp-blk-count"></span>
 					<button id="tp-auto-blk" class="tp-auto" type="button">Pause</button>
 				</div>
-				<p class="tp-cap">Made-up numbers: 20 tokens in 5 blocks of 4. The real kernel has 151,936 tokens in blocks of 16.</p>
+				<p class="tp-cap">The ten tokens and scores of Example 1, in blocks of 2. The real kernel has 151,936 tokens in blocks of 16.</p>
 			</div>
 			<p>
 				Nothing is copied or rearranged for the second pass. The full-precision weights stay where the
@@ -415,8 +416,8 @@ const pageDescription =
 				<li>Decisions. There are 9,496 keep-or-skip checks per query instead of 151,936.</li>
 			</ul>
 			<p>
-				The price is scoring tokens that were already ruled out. In the example, three tokens needed a
-				real score and twelve got one. Sixteen was a design choice. Other block sizes were not benchmarked.
+				The price is scoring tokens that were already ruled out. In the example, two tokens needed a
+				real score and four got one. Sixteen was a design choice. Other block sizes were not benchmarked.
 			</p>
 
 			<h2 id="search">The same kernel on a search problem</h2>
@@ -556,9 +557,10 @@ const pageDescription =
 	.tk-cut { position: absolute; left: 0; top: 50%; width: 0; border-top: 2px dashed #b42318; opacity: 0; }
 	.tk-cut svg { position: absolute; right: -10px; top: -11px; width: 20px; height: 20px; fill: none; stroke: #b42318; stroke-width: 2; stroke-linecap: round; background: var(--paper-soft); border-radius: 50%; }
 	.tk-row.cut .tk-cut { opacity: 1; width: var(--tip); transition: width 0.7s ease var(--delay), opacity 0.1s linear var(--delay); }
-	.tk-row.cut .tk-tip { background: #ebe6dc; transition-delay: var(--delay); }
-	.tk-row.cut .tk-solid { background: #c9c3b6; transition-delay: var(--delay); }
-	.tk-row.cut .tk-word, .tk-row.cut .tk-val { color: #8a857a; text-decoration: line-through; }
+	.tk-row.win .tk-word::after { content: ' ✓'; }
+	.tk-head { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
+	.tk-head b { flex: none; padding: 0.15rem 0.55rem; border-radius: 4px; background: var(--orange); color: #fff; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+	.tk-head b.two { background: #047857; }
 	.tk-bar { position: absolute; left: var(--w); right: var(--v); top: 1.5rem; bottom: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 	.tk-bar.on { opacity: 1; }
 	.tk-bar::before { content: ''; position: absolute; left: var(--at); top: 0; bottom: 0; border-left: 2px dashed var(--ink); }
@@ -566,7 +568,8 @@ const pageDescription =
 	.tp-legend .tp-l-tip::before { background: #f3cdb5; }
 	.tp .tp-purpose { margin: 0 0 0.6rem; font-size: 0.9rem; color: #5d6470; }
 	.tp #tp-tk-text { min-height: 4.8em; font-size: 0.95rem; line-height: 1.5; }
-	.tp #tp-tk-prompt small { display: block; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+	.tk-head small { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+	.tp #tp-tk-prompt { margin: 0.3rem 0 0; }
 	@media (max-width: 560px) { .tp-tk { --w: 3.7rem; --v: 2.3rem; font-size: 0.82rem; } .tp #tp-tk-text { min-height: 6.2em; } }
 	@media (prefers-reduced-motion: reduce) { .tp-tk * { transition: none !important; } }
 	.tp-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.82rem; color: var(--muted); }
@@ -617,7 +620,7 @@ const pageDescription =
 	.tp-spec b.ok { border: 1px solid #047857; background: #a9e3cd; }
 	.tp-spec b.no { border: 1px solid #aaa396; background: transparent; color: var(--muted); text-decoration: line-through; }
 	.tp #tp-sp-text { min-height: 5em; }
-	.tp-blk { display: grid; grid-template-columns: 1.1rem repeat(4, 1fr) 4.6rem; gap: 0.3rem; font-size: 0.85rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+	.tp-blk { display: grid; grid-template-columns: 1.1rem repeat(2, 1fr) 4.6rem; gap: 0.3rem; font-size: 0.85rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
 	.tp-blk > span { display: grid; place-items: center; font-weight: 700; }
 	.tp-blk > .tp-blk-h { font-weight: 400; font-size: 0.75rem; color: var(--muted); }
 	.tp-blk b, .tp-blk em { min-height: 2.7rem; display: grid; place-items: center; align-content: center; gap: 1px; border: 1px dashed #aaa396; border-radius: 6px; font-weight: 400; font-style: normal; text-align: center; }
@@ -759,26 +762,30 @@ const pageDescription =
 
 	// The rule on ten tokens: rough score, how far off it could be, exact score. Illustrative numbers.
 	const TOKENS = [
-		{ kind: 'An easy token', prompt: 'The capital of France is', rows: [
-			['Paris', 12.0, 0.8, 12.1], ['Lyon', 10.9, 1.3, 11.2], ['London', 9.6, 1.0, 0], ['Rome', 9.2, 1.1, 0], ['France', 8.6, 1.2, 0],
-			['Berlin', 8.0, 0.9, 0], ['the', 7.3, 1.0, 0], ['city', 6.6, 0.9, 0], ['a', 5.9, 1.0, 0], ['located', 5.0, 0.8, 0]] },
-		{ kind: 'A hard token', prompt: 'The weather today is', rows: [
-			['sunny', 12.0, 0.9, 11.6], ['nice', 11.7, 1.0, 12.0], ['warm', 11.5, 1.2, 12.4], ['cold', 11.2, 0.9, 11.0], ['hot', 10.9, 1.0, 11.3],
-			['clear', 10.6, 1.0, 10.9], ['cloudy', 10.1, 1.1, 0], ['rainy', 9.4, 1.0, 0], ['windy', 8.5, 0.9, 0], ['dry', 7.4, 1.0, 0]] },
+		{ kind: 'Example 1', prompt: 'The capital of France is', rows: [
+			['London', 9.6, 1.0, 0], ['Rome', 9.2, 1.1, 0], ['France', 8.6, 1.2, 0], ['Berlin', 8.0, 0.9, 0], ['Paris', 12.0, 0.8, 12.1],
+			['the', 7.3, 1.0, 7.0], ['Lyon', 10.9, 1.3, 11.2], ['city', 6.6, 0.9, 6.9], ['a', 5.9, 1.0, 0], ['located', 5.0, 0.8, 0]] },
+		{ kind: 'Example 2', prompt: 'The weather today is', rows: [
+			['cloudy', 10.1, 1.1, 0], ['cold', 11.2, 0.9, 11.0], ['rainy', 9.4, 1.0, 0], ['nice', 11.7, 1.0, 12.0], ['sunny', 12.0, 0.9, 11.6],
+			['hot', 10.9, 1.0, 11.3], ['windy', 8.5, 0.9, 0], ['warm', 11.5, 1.2, 12.4], ['clear', 10.6, 1.0, 10.9], ['dry', 7.4, 1.0, 0]] },
 	] as { kind: string; prompt: string; rows: [string, number, number, number][] }[];
 	const tkRows = [...document.querySelectorAll<HTMLElement>('#tp-tk .tk-row')];
 	const tkPos = (v: number) => `${((v - 4) / 9.5) * 100}%`;
 	let tkSet = 0, tkStep = 1;
 	function drawTokens() {
 		const { kind, prompt, rows } = TOKENS[tkSet];
-		const bar = rows[0][3];
+		const lead0 = argmax(rows.map((r) => r[1]));
+		const bar = rows[lead0][3];
 		const kept = rows.map(([, rough, err]) => Math.round((rough + err) * 10) >= Math.round(bar * 10));
 		const n = kept.filter(Boolean).length;
 		const win = argmax(rows.map((r, i) => (kept[i] ? r[3] : 0)));
+		const pass = tkStep === 4 ? 'Second pass' : 'First pass';
+		$('tp-tk-pass').textContent = pass;
+		$('tp-tk-pass').className = tkStep === 4 ? 'two' : '';
 		let cutNo = 0;
 		rows.forEach(([word, rough, err, exact], i) => {
 			const row = tkRows[i];
-			const known = tkStep >= 2 && i === 0 || tkStep === 4 && kept[i];
+			const known = tkStep >= 2 && i === lead0 || tkStep === 4 && kept[i];
 			const gone = tkStep >= 3 && !kept[i];
 			row.className = `tk-row${known ? ' exact' : ''}${gone ? ' cut' : ''}${tkStep === 4 && i === win ? ' win' : ''}`;
 			row.style.setProperty('--tip', tkPos(rough + err));
@@ -791,13 +798,14 @@ const pageDescription =
 		$('tp-tk-bar').className = `tk-bar${tkStep >= 2 ? ' on' : ''}`;
 		$('tp-tk-bar').style.setProperty('--at', tkPos(bar));
 		$('tp-tk-bar').querySelector('b')!.textContent = `bar ${bar.toFixed(1)}`;
-		$('tp-tk-prompt').innerHTML = `<small>${kind}</small>“${prompt} …”`;
-		const lead = rows[0][0], winner = rows[win][0];
+		$('tp-tk-kind').textContent = kind;
+		$('tp-tk-prompt').textContent = `“${prompt} …”`;
+		const lead = rows[lead0][0], winner = rows[win][0];
 		$('tp-tk-text').textContent = [
-			'First pass. Each token gets a rough score, the solid bar. The pale tip is how high its exact score could be.',
+			'Each token gets a rough score, the solid bar. The pale tip is how high its exact score could be.',
 			`“${lead}” has the best rough score, so it is scored exactly first: ${bar.toFixed(1)}. That sets the bar.`,
 			`${10 - n} tokens fall short of the bar even at the tip, so they are cut without being read. ${n - 1 === 1 ? 'One other' : `${n - 1} others`} could still win or tie.`,
-			win === 0 ? `The ${n} survivors are scored exactly. “${lead}” keeps the lead with ${bar.toFixed(1)}.` : `The ${n} survivors are scored exactly. “${winner}” wins with ${rows[win][3].toFixed(1)}, though “${lead}” led the first pass.`,
+			win === lead0 ? `The ${n} survivors are scored exactly. “${lead}” keeps the lead with ${bar.toFixed(1)}.` : `The ${n} survivors are scored exactly. “${winner}” wins with ${rows[win][3].toFixed(1)}, though “${lead}” led the first pass.`,
 		][tkStep - 1];
 		$('tp-tk-count').textContent = `Step ${tkStep} of 4`;
 		$('tp-tk-next').textContent = tkStep === 4 ? 'Next prompt' : 'Next step';
@@ -809,13 +817,13 @@ const pageDescription =
 	$('tp-tk-next').addEventListener('click', stepTokens);
 
 	// One round of speculative decoding, step by step.
-	const DRAFT = ['four', '.', 'So'];
-	const CHECK = ['four', '.', 'Now', '…'];
+	const DRAFT = ['Paris', '.', 'It'];
+	const CHECK = ['Paris', '.', 'The', '…'];
 	const SPEC_TEXT = [
 		'Without a draft model, the large model produces one token per step.',
-		'The draft model scans its vocabulary and proposes “four”.',
+		'The draft model scans its vocabulary and proposes “Paris”.',
 		'It scans again and proposes “.”',
-		'A third scan, and it proposes “So”.',
+		'A third scan, and it proposes “It”.',
 		'The large model scores all four positions in one call to its head.',
 		'Two proposals match. The third is replaced by the large model’s own token. That makes three tokens from one large-model step.',
 	];
@@ -830,43 +838,42 @@ const pageDescription =
 			$(`tp-t${i}`).textContent = specStep > 3 ? t : '';
 			$(`tp-t${i}`).className = done ? (i < 3 ? 'ok' : 'no') : specStep > 3 ? 'on' : '';
 		});
-		$('tp-sp-out').textContent = done ? 'four. Now' : '…';
+		$('tp-sp-out').textContent = done ? 'Paris. The' : '…';
 		$('tp-sp-text').textContent = SPEC_TEXT[specStep];
 		$('tp-sp-count').textContent = specStep === 0 ? '0' : specStep < 4 ? `${specStep} draft` : '3 draft + 1 large';
 		$('tp-sp-next').textContent = done ? 'Start again' : 'Next step';
 	}
 
 	// The kernel's block rule on 20 made-up tokens: rough score, bound, and real score for kept blocks.
-	const BLK_S = [10.2, 8.1, 11.0, 9.5, 9.0, 11.47, 10.3, 7.2, 10.6, 11.9, 9.9, 8.8, 10.1, 9.4, 11.8, 10.9, 9.1, 9.3, 8.0, 7.5];
-	const BLK_B = [0.5, 0.6, 0.4, 0.5, 0.5, 0.5, 0.6, 0.4, 0.5, 0.4, 0.6, 0.5, 0.5, 0.6, 1.3, 0.5, 0.5, 0.5, 0.6, 0.4];
-	const BLK_R = [0, 0, 0, 0, 9.25, 11.75, 10.5, 7.38, 10.75, 12.0, 10.0, 9.0, 10.25, 9.5, 12.5, 11.0, 0, 0, 0, 0];
-	const BLK_BAR = 12.0 - 12.0 / 256;
+	const BLK = TOKENS[0].rows;
 	const BLK_TEXT = [
-		'Twenty tokens, numbered 0 to 19, in five blocks of four. Nothing has been scored yet.',
-		'First pass. Each token gets a rough score from the 4-bit weights and, under it, the most its real score could be. Only the highest limit in each block is stored.',
-		'The best rough score is 11.9, in block C, so that token is scored with the real weights first: 12.0. Lowered slightly to allow for rounding, that sets the bar at 11.95.',
-		'A block is skipped only if its limit is under the bar. A and E are out: 8 tokens never touch the real weights. B stays at 11.97, which could still round up to a tie, and ties are settled on real scores.',
-		'Second pass. The 12 tokens in B, C and D are scored with the real weights.',
-		'12.5 in block D wins. The first pass had 11.9 in block C ahead, but the winner had a wide range, from 11.8 up to 13.1, and that kept block D alive.',
+		'The ten tokens of Example 1, in five blocks of two. Nothing has been scored yet.',
+		'First pass. Each token gets a rough score and, under it, the most its real score could be. Only the highest limit in each block is stored.',
+		'“Paris” has the best rough score, 12.0, so it is scored with the real weights first: 12.1. That sets the bar.',
+		'A block is skipped only if its limit is under the bar. A, B and E are out: 6 tokens never touch the real weights. D stays because “Lyon” could reach 12.2.',
+		'Second pass. The 4 tokens in C and D are scored with the real weights. “the” and “city” were already ruled out, and come along with their blocks.',
+		'“Paris” wins with 12.1.',
 	];
 	const blkFmt = (n: number) => n.toFixed(2).replace(/0$/, '');
-	const blkLimit = BLK_S.map((v, i) => v + BLK_B[i]);
-	const blkMax = [0, 1, 2, 3, 4].map((j) => Math.max(...blkLimit.slice(j * 4, j * 4 + 4)));
-	const blkSeed = argmax(BLK_S), blkWin = argmax(BLK_R);
-	const blkKept = blkMax.map((m, j) => !(m < BLK_BAR) || Math.floor(blkSeed / 4) === j);
+	const blkLimit = BLK.map((r) => r[1] + r[2]);
+	const blkMax = [0, 1, 2, 3, 4].map((j) => Math.max(...blkLimit.slice(j * 2, j * 2 + 2)));
+	const blkSeed = argmax(BLK.map((r) => r[1]));
+	const blkBar = BLK[blkSeed][3];
+	const blkKept = blkMax.map((m) => Math.round(m * 10) >= Math.round(blkBar * 10));
+	const blkWin = argmax(BLK.map((r, t) => (blkKept[Math.floor(t / 2)] ? r[3] : 0)));
 	let blkStep = 0;
 	function drawBlk() {
 		const st = blkStep;
-		let html = `<span></span><span class="tp-blk-h" style="grid-column:2 / 6">tokens</span><span class="tp-blk-h">block limit</span>`;
+		let html = `<span></span><span class="tp-blk-h" style="grid-column:2 / 4">tokens</span><span class="tp-blk-h">block limit</span>`;
 		for (let j = 0; j < 5; j++) {
 			const out = st >= 3 && !blkKept[j];
 			html += `<span>${'ABCDE'[j]}</span>`;
-			for (let t = j * 4; t < j * 4 + 4; t++) {
-				let cls = '', top = blkFmt(BLK_S[t]), sub = `≤ ${blkFmt(blkLimit[t])}`;
+			for (let t = j * 2; t < j * 2 + 2; t++) {
+				let cls = '', top = `${BLK[t][0]} ${blkFmt(BLK[t][1])}`, sub = `≤ ${blkFmt(blkLimit[t])}`;
 				const isMax = blkLimit[t] === blkMax[j];
-				if (st === 0) { cls = 'id'; top = String(t); sub = ''; }
+				if (st === 0) { cls = 'id'; top = BLK[t][0]; sub = ''; }
 				else if (out) cls = 'no';
-				else if (st >= 4 || (st >= 2 && t === blkSeed)) { cls = st === 5 && t === blkWin ? 'ok' : 'on'; top = blkFmt(BLK_R[t]); sub = 'real'; }
+				else if (st >= 4 || (st >= 2 && t === blkSeed)) { cls = st === 5 && t === blkWin ? 'ok' : 'on'; top = `${BLK[t][0]} ${blkFmt(BLK[t][3])}`; sub = 'real'; }
 				html += `<b class="${cls}"><span>${top}</span>${sub ? `<small class="${isMax && sub !== 'real' ? 'max' : ''}">${sub}</small>` : ''}</b>`;
 			}
 			html += st === 0 ? '<em></em>' : `<em class="${st >= 3 ? (out ? 'no' : 'on') : ''}"><span>≤ ${blkFmt(blkMax[j])}</span>${st >= 3 ? `<small>${out ? 'skip' : 'keep'}</small>` : ''}</em>`;
@@ -929,9 +936,9 @@ const pageDescription =
 		$('tp-cs-dot').setAttribute('cx', String(170 + 120 * cos));
 		$('tp-angle-out').textContent = `${deg}°`;
 		$('tp-angle').setAttribute('aria-valuetext', `${deg} degrees`);
-		const error = 0.5 * cos;
+		const error = 1.3 * cos;
 		const sign = Math.abs(error) < 0.005 ? '' : error > 0 ? '+' : '−';
-		$('tp-cs-result').innerHTML = `Error: <strong>${sign}${Math.abs(error).toFixed(2)}</strong>. Exact score: <strong>${(30.8 + error).toFixed(2)}</strong>.`;
+		$('tp-cs-result').innerHTML = `Error: <strong>${sign}${Math.abs(error).toFixed(2)}</strong>. Exact score: <strong>${(10.9 + error).toFixed(2)}</strong>.`;
 	}
 
 	$('tp-angle').addEventListener('input', drawAngle);

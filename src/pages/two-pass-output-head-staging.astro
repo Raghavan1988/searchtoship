@@ -43,16 +43,10 @@ const pageDescription =
 		<meta name="robots" content="noindex, nofollow" />
 	</head>
 	<body>
-		<nav class="mast" aria-label="Site">
-			<a href="/" class="brand"><span aria-hidden="true">▥</span> Search to Ship</a>
-			<a href="/two-pass-output-head">Original article</a>
-			<a href="/about">About</a>
-			<a href="https://github.com/Raghavan1988">GitHub ↗</a>
-		</nav>
 		<div class="opening">
 			<div class="category">Inference systems</div>
 			<h1>A 3× faster LLM output head yields 5.6% faster greedy decoding</h1>
-			<div class="byline"><a href="/about">{SITE_TITLE}</a> · December 2026</div>
+			<div class="byline"><span>{SITE_TITLE}</span> · December 2026</div>
 			<a class="source" href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and raw measurements ↗</a>
 
 			<figure class="flow">
@@ -534,7 +528,7 @@ const pageDescription =
 			</details>
 		</main>
 		</div>
-		<div class="end"><a href="/about">{SITE_TITLE}</a><a href="#intro">Back to introduction ↑</a></div>
+		<div class="end"><span>{SITE_TITLE}</span><a href="#intro">Back to introduction ↑</a></div>
 	</body>
 </html>
 
@@ -983,14 +977,10 @@ const pageDescription =
 		--mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
 		background: var(--paper-soft);
 	}
-	.mast, .end {
-		display: flex; align-items: center; gap: 1.6rem;
-		max-width: none; margin: 0 3vw; padding: 1.1rem 0;
-		font-size: .91rem; border-bottom: 1px solid var(--line);
+	.end {
+		display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem;
+		margin: 0 3vw; padding: 1.1rem 0; font-size: .91rem; border-top: 1px solid var(--line);
 	}
-	.mast .brand { margin-right: auto; font-size: 1.12rem; font-weight: bold; letter-spacing: -.03em; }
-	.brand span { color: var(--orange); margin-right: .25rem; }
-	.end { justify-content: space-between; border-top: 1px solid var(--line); }
 	.opening { text-align: center; margin: clamp(2.5rem,5vw,5rem) auto 0; padding: 0 1rem; }
 	.category, .contents summary, .tp-panel::before, .note b, .results caption {
 		font: 12px/1.5 var(--mono); letter-spacing: .09em; text-transform: uppercase;
@@ -1001,7 +991,7 @@ const pageDescription =
 		font: 540 clamp(2rem,4.1vw,3.4rem)/1.1 var(--serif); letter-spacing: -.035em;
 	}
 	.byline { font-size: 1rem; color: var(--muted); }
-	.byline a { color: var(--ink); text-decoration: none; }
+	.byline span { color: var(--ink); }
 	.source { font-size: .9rem; }
 	.flow { max-width: 720px; margin: 2.1rem auto 3.8rem; }
 	.flow svg { display: block; width: 100%; }
@@ -1043,9 +1033,6 @@ const pageDescription =
 		.note:first-child { margin-top: 2rem; }
 	}
 	@media (max-width: 600px) {
-		.mast { gap: .9rem; font-size: .82rem; margin: 0 16px; }
-		.mast .brand { font-size: .97rem; }
-		.mast a:last-child { display: none; }
 		.flow { margin: 1.5rem auto 2rem; }
 		.flow figcaption { font-size: .78rem; }
 		.flow b { font-size: .95rem; }

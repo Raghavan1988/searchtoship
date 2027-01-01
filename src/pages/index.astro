@@ -54,6 +54,54 @@ const projects = [
 		],
 	},
 	{
+		area: 'LLM Inference',
+		theme: 'systems',
+		title: 'Certified Two-Pass',
+		done:
+			'A 4-bit scan narrows 151,936 possible next tokens to about 180 on average. A mathematical bound guarantees the shortlist keeps the winner under the same scoring rule.',
+		link: '/two-pass-output-head',
+		linkLabel: 'Read article',
+		takeaways: [
+			'Uses the Cauchy–Schwarz inequality to rule out tokens whose best possible score falls below the leader.',
+			'Rescores the remaining blocks with the original BF16 weights.',
+			'At batch 8, the output head took 0.48 ms instead of 1.44 ms on Qwen3-4B.',
+			'Greedy decoding in vLLM took 5.6% less time per output token.',
+			'The extra weights cost 205 MB of GPU memory. The speed advantage disappeared at batch 64 on the test GPU.',
+		],
+	},
+	{
+		area: 'Speculative Decoding',
+		theme: 'search',
+		title: 'Circuit-Aware Speculation',
+		done:
+			'Can a model predict which drafts it will accept before a smaller model starts writing? A linear probe reads the state left over from the previous round to predict acceptance.',
+		link: '/circuit-aware-speculation',
+		linkLabel: 'Read article',
+		takeaways: [
+			'Reads the target model’s hidden state at the last accepted token.',
+			'Makes the prediction before spending any compute on the next draft.',
+			'Improved AUROC by 0.04 to 0.11 over the baseline across three test settings.',
+			'Compared the learned signal with random features of the same width.',
+			'Tested drafting decisions on recorded traces. A live serving benchmark is still needed to measure latency.',
+		],
+	},
+	{
+		area: 'AI Safety',
+		theme: 'evals',
+		title: 'LoyaltyLens',
+		done:
+			'An AI advisor quietly favors one company in close calls. Compare its choices with an unbiased model, swap the company names, and trace where the preference appears inside the network.',
+		link: '/loyaltylens',
+		linkLabel: 'Explore demo',
+		takeaways: [
+			'Compares two models that see the same evidence and recommend a company.',
+			'On near-ties, the biased model chose its preferred firm 100% of the time. The control chose it 25% of the time.',
+			'Swapping company names while keeping the numbers fixed showed that the preference followed the name.',
+			'The preference persisted even when the model was told it was being audited.',
+			'An interactive Jacobian lens traces the strongest signal to layers 23–26 of 27.',
+		],
+	},
+	{
 		area: 'Semantic Search',
 		theme: 'search',
 		title: 'Unified Query Understanding for Semantic Search',

@@ -29,7 +29,7 @@ const sections = [
 	{ id: 'blocks', label: 'Blocks of 16' },
 	{ id: 'search', label: 'On a search problem' },
 	{ id: 'int4', label: 'Plain INT4 head' },
-	{ id: 'top512', label: 'Top-512' },
+	{ id: 'top512', label: 'Top-K' },
 	{ id: 'carries', label: 'What carries over' },
 	{ id: 'fineprint', label: 'Setup and fine print' },
 ];
@@ -466,17 +466,19 @@ const pageDescription =
 				matching accuracy is enough, calibrated INT4 is simpler and a hair faster.
 			</p>
 
-			<h2 id="top512">Top-512 is a harder problem than top-1</h2>
-			<aside class="tp-note"><b>Not timed</b>Measured in bytes on tensors captured from Qwen4-35B-A3B. No kernel exists, so there is no speed number.</aside>
+			<h2 id="top512">Top-K is a harder problem than top-1</h2>
+			<aside class="tp-note"><b>Not timed</b>Measured in bytes on tensors captured from Qwen4-35B-A3B, so there is no speed number.</aside>
 			<p>
 				Everything above picks a single winner, and a single winner usually stands clear of the field.
-				Sparse attention needs the best 512 keys out of tens of thousands. The 512th and 513th scores are
-				nearly identical, so ranges overlap all around the cut-off.
+				Going from top-1 to top-K is harder. The bar becomes the K-th best score, and the scores just
+				above and below it are nearly identical, so ranges overlap all around the cut-off.
 			</p>
 			<p>
-				On tensors captured from Qwen4-35B-A3B, a 4-bit first pass left a median of <strong>62%</strong> of
-				the keys still needing an exact score. Six bits brought that down to 14%. This part was measured in
-				bytes only. No kernel exists for it.
+				One application beyond the output head could be the indexer in DeepSeek's sparse attention, which
+				retrieves the K most important tokens for each query. Qwen4-35B-A3B has a similar indexer that
+				picks the best 512 blocks of tokens. On tensors captured from it, a 4-bit first pass left a median
+				of <strong>62%</strong> of the blocks still needing an exact score. Six bits brought that down to 14%.
+				This part was measured in bytes only.
 			</p>
 
 			<h2 id="carries">What carries over</h2>

@@ -5,7 +5,7 @@ import { defineConfig, fontProviders } from 'astro/config';
 
 export default defineConfig({
 	site: 'https://searchtoship.ai',
-	integrations: [sitemap()],
+	integrations: [sitemap({ filter: (url) => !url.includes('/two-pass-output-head-staging') })],
 	fonts: [
 		{
 			provider: fontProviders.local(),

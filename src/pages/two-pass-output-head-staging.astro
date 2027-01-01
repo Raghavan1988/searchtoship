@@ -1,0 +1,1078 @@
+---
+import BaseHead from '../components/BaseHead.astro';
+import '@fontsource-variable/source-serif-4';
+import { SITE_TITLE } from '../consts';
+import previewImage from '../assets/two-pass-og.png';
+
+const sections = [
+	{ id: 'intro', label: 'Introduction' },
+	{ id: 'ranking', label: 'Search and ranking' },
+	{ id: 'memory', label: 'Memory traffic' },
+	{ id: 'shortlist', label: 'The shortlist' },
+	{ id: 'bound', label: 'Cauchy–Schwarz' },
+	{ id: 'latency', label: 'Serving latency' },
+	{ id: 'speculation', label: 'Speculative decoding' },
+	{ id: 'batch', label: 'Batch size' },
+	{ id: 'blocks', label: 'Kernel blocks' },
+	{ id: 'retrieval', label: 'Embedding search' },
+	{ id: 'int4', label: 'INT4 comparison' },
+	{ id: 'attention', label: 'Sparse attention' },
+	{ id: 'conclusion', label: 'Conclusion' },
+];
+const pageTitle = 'A 3× Faster LLM Output Head Yields 5.6% Faster Greedy Decoding';
+const raceRows = [
+	{ word: 'Paris', keep: 'winner' },
+	{ word: 'Lyon', keep: 'checked' },
+	{ word: 'London' },
+	{ word: 'France' },
+	{ word: 'the' },
+	{ word: 'city' },
+	{ word: 'Berlin' },
+	{ word: 'located' },
+	{ word: 'banana' },
+	{ word: '42' },
+];
+const pageDescription =
+	'Multi-pass ranking from search, applied to an LLM output head. The kernel got 3× faster and greedy decoding 5.6% faster. An interactive walkthrough with measurements from vLLM.';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<BaseHead title={`${pageTitle} | ${SITE_TITLE}`} description={pageDescription} image={previewImage} />
+		<meta name="robots" content="noindex, nofollow" />
+	</head>
+	<body>
+		<nav class="mast" aria-label="Site">
+			<a href="/" class="brand"><span aria-hidden="true">▥</span> Search to Ship</a>
+			<a href="/two-pass-output-head">Original article</a>
+			<a href="/about">About</a>
+			<a href="https://github.com/Raghavan1988">GitHub ↗</a>
+		</nav>
+		<div class="opening">
+			<div class="category">Inference systems</div>
+			<h1>A 3× faster LLM output head yields 5.6% faster greedy decoding</h1>
+			<div class="byline"><a href="/about">{SITE_TITLE}</a> · December 2026</div>
+			<a class="source" href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search">Code and raw measurements ↗</a>
+
+			<figure class="flow">
+				<svg viewBox="0 0 720 160" role="img" aria-label="Illustration of vocabulary rows narrowing to a shortlist and then one winning token">
+					{Array.from({length: 27}, (_, i) => (
+						<path d={`M 75 ${15+i*5} H 142 C 235 ${15+i*5}, 235 ${80+(i-13)*2}, 320 ${80+(i-13)*2} H 359`}
+							stroke={i%5===1 ? '#c65d32' : '#d8d5cb'} stroke-width="1.6" fill="none"/>
+					))}
+					{Array.from({length: 6}, (_, i) => (
+						<path d={`M 360 ${56+i*10} H 396 C 485 ${56+i*10}, 491 80, 565 80 H 609`}
+							stroke={i===2 ? '#087f73' : '#d99b78'} stroke-width="2" fill="none"/>
+					))}
+					<circle cx="612" cy="80" r="7" fill="#087f73"/>
+					<circle cx="612" cy="80" r="13" fill="none" stroke="#087f73"/>
+				</svg>
+				<figcaption>
+					<span><b>151,936</b>Vocabulary rows</span>
+					<span><b>≈180</b>Rescored on average</span>
+					<span><b>1</b>Winning token</span>
+				</figcaption>
+			</figure>
+		</div>
+		<div class="layout">
+			<details class="contents" open>
+				<summary>On this page</summary>
+				{sections.map(({id,label}) => <a href={`#${id}`}>{label}</a>)}
+			</details>
+			<main class="tp" id="intro">
+			<aside class="note"><b>Experimental setup</b>Qwen3-4B in BF16 on an RTX 4090 Laptop GPU. Greedy decoding in vLLM 0.35.0 with 8 concurrent requests.</aside>
+			<p class="tp-lede">
+				To emit one token under greedy decoding, Qwen3-4B scores all 151,936 tokens in its vocabulary at
+				full precision, then keeps exactly one.
+			</p>
+			<p class="tp-lede">
+				Most search engines and recommendation systems do not rank that way. They rank in rounds. A
+				lightweight pass cuts millions of candidates down to a shortlist, and the expensive ranker is
+				saved for last, where it only has to look at the shortlist.
+			</p>
+			<p>
+				This page does the same to the output head: a cheap pass over all 151,936 tokens, then the
+				full-precision scorer on the few that survive. That step got about 3× faster, and time per served
+				token fell 5.6%. Both numbers are explained below, along with the cases where the method gains
+				nothing or loses.
+			</p>
+			<p>
+				It applies to greedy decoding only, and that is all that was measured. The full set of scores is
+				never produced, so there is nothing to sample from.
+			</p>
+			<div class="tp-scroll">
+				<table class="results">
+					<caption>Performance at a glance</caption>
+					<thead><tr><th>Time in ms</th><th>Baseline</th><th>Two-pass</th><th>Gain</th></tr></thead>
+					<tbody>
+						<tr><td>Head · batch 1</td><td>1.47</td><td>0.43</td><td>3.4×</td></tr>
+						<tr><td>Head · batch 8</td><td>1.44</td><td>0.48</td><td>3.0×</td></tr>
+						<tr><td>Greedy · per token</td><td>17.04</td><td>16.08</td><td>5.6%</td></tr>
+						<tr><td>Speculative · per token</td><td>9.69</td><td>9.21</td><td>4.9%</td></tr>
+					</tbody>
+				</table>
+			</div>
+
+			<h2 id="ranking">Borrowed from search and recsys</h2>
+			<div class="tp-funnels">
+				<div class="tp-funnel">
+					<h3>Search and recsys</h3>
+					<div class="tp-stage" style="width:100%">All candidates</div>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>lightweight ranker</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
+					<div class="tp-stage tp-mid" style="width:58%">Shortlist</div>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>expensive ranker</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
+					<div class="tp-stage tp-end" style="width:32%">Top 10</div>
+				</div>
+				<div class="tp-funnel">
+					<h3>LLM output head</h3>
+					<div class="tp-stage" style="width:100%">151,936 tokens</div>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>4-bit score</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
+					<div class="tp-stage tp-mid" style="width:58%">~180 tokens on average</div>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>full-precision score</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
+					<div class="tp-stage tp-end" style="width:32%">1 token</div>
+				</div>
+			</div>
+			<p>
+				The analogy breaks in one place. A search shortlist is a bet, and the best document sometimes
+				misses it. The shortlist here comes with a proof that the winner is on it, so the model emits the
+				token a full scan would have picked. Checked against a full scan on 14,386 hidden states captured
+				from the model, it never picked a different token.
+			</p>
+
+			<h2 id="memory">Where the time goes</h2>
+			<p>
+				The head is a 778 MB matrix, and scoring one token means pulling all of it through the GPU. At
+				small batch sizes most of the time goes to moving those bytes. A 4-bit copy of the same matrix,
+				with its scales and error lengths, is 205 MB.
+			</p>
+			<p>
+				Each bar below is the data read for one vocabulary row. A full scan reads every row whole. Two
+				passes skim a quarter of each row, then go back for the few that could still win.
+			</p>
+			<div class="tp-panel" data-label="Memory reads">
+				<p class="tp-prompt">Next token after “The capital of France is”</p>
+				<div class="tp-race">
+					<span></span><h3>Full scan</h3><h3>Two passes</h3>
+					{raceRows.map((row) => (
+						<>
+							<span class="tp-r-word" id={row.keep === 'winner' ? 'tp-r-win' : undefined}>{row.word}</span>
+							<div class="tp-r-a"><i class="tp-r-full"></i></div>
+							<div class="tp-r-b"><i class="tp-r-stub"></i>{row.keep && <i class="tp-r-full"></i>}</div>
+						</>
+					))}
+					<span class="tp-r-more">…and 151,926 more rows</span>
+					<span></span>
+					<p class="tp-r-total"><b id="tp-r-ta">1.47 ms</b>778 MB read</p>
+					<p class="tp-r-total"><b id="tp-r-tb">0.43 ms</b>206 MB read</p>
+				</div>
+				<div class="tp-legend">
+					<span class="tp-l-low">4-bit read</span>
+					<span class="tp-l-check">full-precision read</span>
+				</div>
+				<div class="tp-controls tp-r-play">
+					<button id="tp-auto-race" class="tp-auto" type="button">Pause</button>
+				</div>
+				<p class="tp-cap">
+					Ten made-up rows stand in for 151,936. The times and megabytes are measured on Qwen3-4B at batch 1.
+				</p>
+			</div>
+			<p>
+				On the real head, the second read touches about 180 rows on average, out of 151,936.
+			</p>
+			<p>
+				The copy is not free. It takes 205 MB of extra GPU memory, since the original weights are still
+				needed for the second pass. That memory comes at the expense of the space vLLM allocates to its
+				KV cache, the working memory for requests in flight. On this GPU the cache had room for 30,208
+				tokens of context instead of 31,744.
+			</p>
+
+			<h2 id="shortlist">The rule, on four candidates</h2>
+			<p>
+				Every rough score comes with a range that the exact score must fall in. Below, A has the best
+				rough score, so it is scored exactly first and comes out at 12. From then on a candidate matters
+				only if its range reaches 12.
+			</p>
+			<div class="tp-scroll">
+				<table>
+					<thead>
+						<tr><th></th><th>Rough</th><th>Range</th><th>Decision</th><th>Exact</th></tr>
+					</thead>
+					<tbody>
+						<tr><td>A</td><td>12</td><td>11–13</td><td>Score first</td><td>12</td></tr>
+						<tr class="tp-hi"><td>B</td><td>11.5</td><td>10–13</td><td>Could win</td><td>12.5</td></tr>
+						<tr><td>C</td><td>10</td><td>9–11</td><td>Skip</td><td>–</td></tr>
+						<tr><td>D</td><td>11</td><td>10–12</td><td>Could tie</td><td>11.8</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p>
+				C tops out at 11 and is never read. B and D get exact scores, and B wins with 12.5 even though A
+				led the first pass. A head that trusts its 4-bit scores would have answered A.
+			</p>
+			<p>
+				The chart runs the same rule on 120 random candidates. At 4 bits, two or three of them need an
+				exact score. Drag it down to 2 bits and press New query a few times: the ranges get so wide that
+				forty-odd need one, and the first pass alone names the wrong winner about half the time. The second
+				pass still gets it right.
+			</p>
+			<div class="tp-panel" data-label="Candidate scores">
+				<div class="tp-controls">
+					<label for="tp-bits">First pass: <strong id="tp-bits-out">4 bits</strong></label>
+					<input id="tp-bits" type="range" min="2" max="8" value="4" step="1" />
+					<button id="tp-new" type="button">New query</button>
+					<button id="tp-auto-bits" class="tp-auto" type="button">Pause</button>
+				</div>
+				<svg id="tp-plot" role="img" aria-label="Candidate scores with error bars"></svg>
+				<div class="tp-legend">
+					<span class="tp-l-out">skipped</span>
+					<span class="tp-l-check">scored exactly</span>
+					<span class="tp-l-win">winner</span>
+					<span class="tp-l-line">exact score of the first-pass leader</span>
+				</div>
+				<div class="tp-stats" aria-live="polite">
+					<div><strong id="tp-checked">–</strong><span>of 120 scored exactly</span></div>
+					<div><strong id="tp-cheap">–</strong><span>first pass alone</span></div>
+					<div><strong id="tp-two">–</strong><span>two passes</span></div>
+				</div>
+				<p class="tp-cap">Runs in the browser on random 64-dimensional vectors, not on model weights.</p>
+			</div>
+
+			<aside class="note"><b>Reference scorer</b>The guarantee applies to the kernel’s own full scan. A different summation order can break near ties differently.</aside>
+			<h2 id="bound">The ranges come from Cauchy–Schwarz</h2>
+			<p>
+				The ranges are not estimates. Write <em>x</em> for the query and <em>e</em> for whatever the
+				4-bit copy lost from one row of weights. The rough score is off by exactly <em>x·e</em>, and a
+				dot product is two lengths and a cosine:
+			</p>
+			<p class="tp-formula">x·e = ‖x‖ ‖e‖ cos θ</p>
+			<p>A cosine never leaves the interval from −1 to 1. Drop it and what remains is the Cauchy–Schwarz inequality:</p>
+			<p class="tp-formula">|x·e| ≤ ‖x‖ ‖e‖</p>
+			<p>Turn <em>e</em> below. The exact score slides along the bar and stops dead at either end.</p>
+			<div class="tp-panel" data-label="Error bound">
+				<div class="tp-controls">
+					<label for="tp-angle">Angle θ: <strong id="tp-angle-out">60°</strong></label>
+					<input id="tp-angle" type="range" min="0" max="180" value="60" step="1" />
+					<button id="tp-auto-angle" class="tp-auto" type="button">Pause</button>
+				</div>
+				<svg id="tp-cs" viewBox="0 0 340 215" role="img" aria-label="Two arrows, and the exact score inside its possible range">
+					<g class="cs-x"><line x1="170" y1="115" x2="290" y2="115"></line><path d="M302 115l-13-6v12z"></path><text x="306" y="120">x</text></g>
+					<g class="cs-e" id="tp-cs-e"><line x1="170" y1="115" x2="238" y2="115"></line><path d="M250 115l-13-6v12z"></path></g>
+					<text id="tp-cs-label" class="cs-elabel" text-anchor="middle">e</text>
+					<line class="cs-range" x1="50" y1="170" x2="290" y2="170"></line>
+					<line class="cs-mid" x1="170" y1="160" x2="170" y2="180"></line>
+					<circle id="tp-cs-dot" cy="170" r="8"></circle>
+					<text x="50" y="203" text-anchor="middle">30.3</text>
+					<text x="170" y="203" text-anchor="middle">rough: 30.8</text>
+					<text x="290" y="203" text-anchor="middle">31.3</text>
+				</svg>
+				<p class="tp-result" aria-live="polite" id="tp-cs-result"></p>
+				<p class="tp-cap">Here ‖x‖ = 10 and ‖e‖ = 0.05, so the score can move by 0.5 at most. Arrows not to scale.</p>
+			</div>
+			<p>
+				The kernel never learns the angle, since computing it costs as much as the exact score. It needs
+				only lengths. It stores 20 small numbers per row, one for each group of 128 dimensions, written
+				when the copy is made, and measures the query the same way once per token. The inequality is
+				applied group by group, which gives a tighter range than one bound over the whole row.
+			</p>
+			<p>
+				Assuming the worst angle every time is pessimistic. At 4 bits it still rules out all but about
+				180 of the 151,936 tokens on average.
+			</p>
+
+			<h2 id="latency">3× in the kernel, 5.6% in the server</h2>
+			<p>
+				On hidden states captured from Qwen3-4B, at batch 8, the two-pass head takes 0.48 ms where the
+				stock head takes 1.44 ms, which is 3.0×. The ratio is 3.4× at batch 1 and still 3.0× at batch 16.
+			</p>
+			<p>
+				Inside vLLM, time per output token went from 17.04 to 16.08 ms, which is 5.6%. This is Amdahl's
+				law and nothing subtler. The head is about 1.4 ms of a 17 ms decode step, so a head that took no
+				time at all would save 8%.
+			</p>
+			<p>
+				The gain holds in the tail. The 99th-percentile call takes 0.61 ms, still 2.4× faster than the
+				stock head, and the 95th-percentile time per served token fell by the same 5.6%.
+			</p>
+			<div class="tp-panel" data-label="Latency per token">
+				<div class="tp-controls">
+					<label for="tp-speed">Head speed-up: <strong id="tp-speed-out">3×</strong></label>
+					<input id="tp-speed" type="range" min="0" max="7" value="3" step="1" />
+					<button id="tp-auto-speed" class="tp-auto" type="button">Pause</button>
+				</div>
+				<div class="tp-bar" aria-hidden="true">
+					<div class="tp-rest">rest of the model · 15.6 ms</div>
+					<div class="tp-head" id="tp-head"></div>
+				</div>
+				<p class="tp-result" aria-live="polite" id="tp-result"></p>
+				<p class="tp-cap">
+					The slider is arithmetic on two measurements: a 1.44 ms head inside 17.04 ms per token. At 3× it
+					lands on the measured result, 16.08 ms.
+				</p>
+			</div>
+
+			<a class="tp-repro" href="https://github.com/Raghavan1988/two-pass-cauchy-schwarz-search/blob/main/how-to-repro.md">
+				<span class="tp-repro-tag">Reproduce it</span>
+				<span class="tp-repro-text">
+					Every number on this page has a recorded run behind it. The guide gives the command for each
+					one, with three routes: no GPU, a local NVIDIA GPU, or a rented one.
+				</span>
+				<span class="tp-repro-link">how-to-repro.md →</span>
+			</a>
+
+			<h2 id="speculation">Speculative decoding runs the head more often</h2>
+			<p>
+				A small draft model proposes a few tokens and the large model verifies them in one step. Every
+				proposal is a full scan of the vocabulary, and so is every position the large model verifies. More
+				scans per token means more for a faster head to save, at least on paper.
+			</p>
+			<div class="tp-panel" data-label="Draft and verify">
+				<p class="tp-prompt">Two plus two is <span id="tp-sp-out"></span></p>
+				<div class="tp-spec">
+					<span>Draft proposes</span><b id="tp-d0"></b><b id="tp-d1"></b><b id="tp-d2"></b><i></i>
+					<span>Large model verifies</span><b id="tp-t0"></b><b id="tp-t1"></b><b id="tp-t2"></b><b id="tp-t3"></b>
+				</div>
+				<p class="tp-result" aria-live="polite" id="tp-sp-text"></p>
+				<div class="tp-controls">
+					<button id="tp-sp-next" type="button">Next step</button>
+					<span>Head calls: <strong id="tp-sp-count">0</strong></span>
+					<button id="tp-auto-spec" class="tp-auto" type="button">Pause</button>
+				</div>
+			</div>
+			<p>Either head can be swapped for the two-pass one. Time saved per output token:</p>
+			<div class="tp-bytes">
+				<div><span>Large model</span><i class="tp-small" style="width:32.7%"></i><b>1.6%</b></div>
+				<div><span>Draft model</span><i class="tp-small" style="width:63.3%"></i><b>3.1%</b></div>
+				<div><span>Both</span><i class="tp-small" style="width:100%"></i><b>4.9%</b></div>
+			</div>
+			<p>
+				Most of it comes from the draft side, where the head runs three times per round. Both together take
+				time per token from 9.69 to 9.21 ms. That is 4.9%, a little less than without speculation.
+			</p>
+			<p class="tp-cap">Qwen3-0.6B drafting for Qwen3-4B, 3 draft tokens per round, 8 requests in flight.</p>
+
+			<h2 id="batch">Past batch 16 the lead erodes</h2>
+			<p>
+				The kernel has a structural weakness. A matmul reads the weights once and reuses them for every row
+				in the batch. This kernel handles 16 rows per pass over its 4-bit copy. Batch 17 means reading the
+				copy twice, and batch 49 means four times. Four copies is about 820 MB, more than the 778 MB the
+				copy was built to avoid. Drag the batch size up and the copies cross the dashed line.
+			</p>
+			<div class="tp-panel" data-label="Batch size">
+				<div class="tp-controls">
+					<label for="tp-batch">Batch: <strong id="tp-batch-out">1 row</strong></label>
+					<input id="tp-batch" type="range" min="0" max="10" value="0" step="1" />
+					<button id="tp-auto-batch" class="tp-auto" type="button">Pause</button>
+				</div>
+				<p class="tp-sub">4-bit copies read: <strong id="tp-b-reads"></strong></p>
+				<div class="tp-copies" id="tp-copies" aria-hidden="true"></div>
+				<p class="tp-cap tp-linecap">Dashed line: the full weights, read once (778 MB)</p>
+				<p class="tp-sub">Measured time</p>
+				<div class="tp-bytes">
+					<div><span>Normal head</span><i id="tp-b-n"></i><b id="tp-b-nt"></b></div>
+					<div><span>Two passes</span><i class="tp-small" id="tp-b-t"></i><b id="tp-b-tt"></b></div>
+				</div>
+				<p class="tp-result" aria-live="polite" id="tp-b-verdict"></p>
+			</div>
+			<p>
+				These timings are for one model on one GPU: Qwen3-4B on an RTX 4090 Laptop GPU. The steps at 17,
+				33 and 49 rows come from the kernel, which handles 16 rows per pass. The batch size where the lead
+				runs out is another matter. It depends on the size of the head and on the GPU, so it has to be
+				measured for each pair, and it will not be 64 everywhere.
+			</p>
+			<p>
+				This bites sooner than it sounds. With 8 requests in flight and 4 positions to verify in each, one
+				speculative step is already 32 rows, where the lead is down to 2×.
+			</p>
+			<p>
+				The weakness is in this kernel, not in 4-bit weights. On the same GPU, vLLM's plain INT4 head
+				takes 1.09 ms at batch 64, where the stock head and two passes both take 2.08 ms. A first pass
+				that reads its copy once for the whole batch would fix it. It has not been written.
+			</p>
+
+			<h2 id="blocks">Inside the kernel: blocks of 16</h2>
+			<p>
+				The kernel does not decide token by token. It splits the vocabulary into 9,496 blocks of 16
+				neighbouring tokens, and keeps or skips a whole block at a time.
+			</p>
+			<p>
+				The first pass scores every token with the 4-bit weights, but stores only one number per block:
+				the highest score any token in it could reach. That is 9,496 numbers per query. The scores
+				themselves are thrown away.
+			</p>
+			<div class="tp-panel" data-label="Block selection">
+				<div class="tp-blk" id="tp-blk"></div>
+				<p class="tp-result" aria-live="polite" id="tp-blk-text"></p>
+				<div class="tp-controls">
+					<button id="tp-blk-next" type="button">Next step</button>
+					<span id="tp-blk-count"></span>
+					<button id="tp-auto-blk" class="tp-auto" type="button">Pause</button>
+				</div>
+				<p class="tp-cap">Made-up numbers: 20 tokens in 5 blocks of 4. The real kernel has 151,936 tokens in blocks of 16.</p>
+			</div>
+			<p>
+				Nothing is copied or rearranged for the second pass. The full-precision weights stay where the
+				model put them: one row of 2,560 numbers per token, in token order. Block 7 is tokens 112 to 127,
+				so its 16 rows start at row 112 and run on without a gap.
+			</p>
+			<div class="tp-mem" aria-hidden="true">
+				<i>…</i><i>block 6</i><i class="on">block 7</i><i>block 8</i><i>…</i>
+			</div>
+			<p class="tp-cap">The full-precision weights in token order. Block 7 is rows 112 to 127, one stretch of 80 KB.</p>
+			<p>
+				The kernel works out that address from the block number and reads the stretch in place. There
+				is no list of survivors and no smaller matrix to build. On average it reads 11 blocks, which is
+				0.9 MB against 778 MB for a full scan. Those 11 blocks hold 176 tokens, which is the figure of
+				about 180 quoted earlier.
+			</p>
+			<p>Blocks exist for the GPU's sake. Three things get cheaper:</p>
+			<ul>
+				<li>
+					Reads. Sixteen neighbouring rows are one straight run of memory. Single surviving tokens would
+					be scattered one-row reads.
+				</li>
+				<li>
+					Shapes. Every piece of the kernel handles the same number of blocks. A list of surviving tokens
+					has a different length for every query and would have to be packed first.
+				</li>
+				<li>Decisions. There are 9,496 keep-or-skip checks per query instead of 151,936.</li>
+			</ul>
+			<p>
+				The price is scoring tokens that were already ruled out. In the example, three tokens needed a
+				real score and twelve got one. Sixteen was a design choice. Other block sizes were not benchmarked.
+			</p>
+
+			<h2 id="retrieval">The same kernel on a search problem</h2>
+			<p>
+				The idea came from search, so the kernel was pointed back at it: find the best of 1,048,576 passage
+				embeddings from Natural Questions. Here the scan is the whole job and nothing dilutes the gain. It
+				takes <strong>0.86 ms against 2.95 ms</strong> for a matmul and argmax, which is 3.4×.
+			</p>
+			<p>
+				There is a catch. The kernel reproduces a 16-bit scorer, rounding included. On 28 of 1,024 queries
+				that scorer picks a passage slightly below the true best. FAISS's exact GPU search returned the
+				true best on all 1,024 and took about 3.5 times as long.
+			</p>
+
+			<h2 id="int4">A plain INT4 head is just as fast</h2>
+			<p>
+				The obvious objection is to skip the second pass. Quantize the head to 4 bits, take whatever wins,
+				and live with the occasional different token. vLLM can already do this, and with a calibrated copy
+				it is 0.5% faster than two passes.
+			</p>
+			<div class="tp-scroll">
+				<table>
+					<thead>
+						<tr><th>Output head</th><th>ms per token</th><th>Correct answers</th><th>Tokens changed</th></tr>
+					</thead>
+					<tbody>
+						<tr><td>vLLM default</td><td>17.04</td><td>1,016–1,026</td><td>–</td></tr>
+						<tr class="tp-hi"><td>Two-pass</td><td>16.08</td><td>1,020–1,025</td><td>0.001%</td></tr>
+						<tr><td>INT4, calibrated</td><td>16.00</td><td>1,012–1,018</td><td>0.59%</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p class="tp-cap">
+				GSM8K, 1,119 held-out questions. Times are medians of three runs. Correct answers are the range over
+				three runs. Tokens changed is measured against vLLM's own head.
+			</p>
+			<p>
+				On accuracy the three cannot be told apart, because the ranges overlap. The tokens are another
+				matter. Calibrated INT4 changed 1,745 of 293,778. Two-pass changed 3 of 292,602, each one a
+				near-tie that flipped on the order of floating-point additions.
+			</p>
+			<p>
+				So the case for two passes is narrow. It is for output that gets compared token for token. If
+				matching accuracy is enough, calibrated INT4 is simpler and a hair faster.
+			</p>
+
+			<h2 id="attention">Top-512 is a harder problem than top-1</h2>
+			<p>
+				Everything above picks a single winner, and a single winner usually stands clear of the field.
+				Sparse attention needs the best 512 keys out of tens of thousands. The 512th and 513th scores are
+				nearly identical, so ranges overlap all around the cut-off.
+			</p>
+			<p>
+				On tensors captured from Qwen4-35B-A3B, a 4-bit first pass left a median of <strong>62%</strong> of
+				the keys still needing an exact score. Six bits brought that down to 14%. This part was measured in
+				bytes only. No kernel exists for it.
+			</p>
+
+			<h2 id="conclusion">What carries over</h2>
+			<p>
+				Multi-pass ranking moved from search into an LLM without trouble. What it buys depends on how much
+				of the work was ranking to begin with: all of it in embedding search, 8% of a decode step here.
+			</p>
+			<p>
+				None of the pieces are new. Bound-then-rescore is old in exact retrieval (<a href="https://doi.org/10.1145/3035918.3064009">FEXIPRO</a>, 2017), and <a href="https://github.com/englishnoob999/LightHead">LightHead</a>, <a href="https://github.com/liushiyi1994/certint4">CertINT4</a> and <a href="https://github.com/vllm-project/vllm/pull/60566">vLLM #60566</a> apply it to output heads. What this adds is one
+				implementation with its losses measured next to its wins.
+			</p>
+
+			<details>
+				<summary>Setup and fine print</summary>
+				<ul>
+					<li>
+						RTX 4090 Laptop GPU, vLLM 0.35.0, Qwen3-4B in BF16, 8 requests in flight. Greedy decoding only:
+						sampling, logprobs and grammars take vLLM's normal path.
+					</li>
+					<li>
+						Rescoring averages 11 of 9,496 blocks per token. The 99th percentile is 159, and the worst
+						seen was 4,114. The bound is applied per group of 128
+						dimensions and widened to cover floating-point rounding.
+					</li>
+					<li>
+						"Same token" means the token this kernel returns when it scans everything, with ties going
+						to the lowest token id. Skipping changed
+						none of 292,602 served tokens. vLLM's head adds the same products in another order and
+						differed on 3, and a separate reference scorer disagreed with the kernel on 1 of those 3.
+					</li>
+					<li>
+						Timings are from 30–31 December 2026, after a fix for extremely small weights. The
+						correct-answer ranges are from 29 December, before that fix.
+					</li>
+				</ul>
+			</details>
+		</main>
+		</div>
+		<div class="end"><a href="/about">{SITE_TITLE}</a><a href="#intro">Back to introduction ↑</a></div>
+	</body>
+</html>
+
+<style is:global>
+	.tp { width: 760px; }
+	.tp h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.12; margin: 0 0 1rem; text-wrap: balance; }
+	.tp h2 { font-size: 1.5rem; line-height: 1.25; margin: 3rem 0 0.6rem; }
+	.tp p { margin: 0.7rem 0; }
+	.tp .tp-kicker { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.5rem; }
+	.tp .tp-lede { font-size: 1.15rem; color: #454b55; }
+	.tp-funnels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.25rem 0; }
+	.tp-funnel { text-align: center; }
+	.tp-funnel h3 { font-size: 1rem; margin: 0 0 0.6rem; }
+	.tp .tp-funnel p { font-size: 0.85rem; color: var(--muted); margin: 0.2rem 0; }
+	.tp-arrow { display: block; margin: 0 auto; width: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+	.tp-a1 { height: 8px; margin-bottom: 0.1rem; }
+	.tp-a2 { height: 15px; margin-top: 0.1rem; }
+	.tp-step span { display: block; }
+	.tp-stage { margin: 0 auto; padding: 0.45rem 0.3rem; border-radius: 6px; background: var(--line); font-size: 0.88rem; line-height: 1.3; min-width: 6.2rem; }
+	.tp-stage.tp-mid { background: #f3cdb5; }
+	.tp-stage.tp-end { background: #a9e3cd; font-weight: 700; }
+	.tp-panel { background: var(--paper-soft); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; margin: 1.25rem 0; }
+	.tp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+	.tp-controls label { min-width: 11rem; }
+	.tp-controls input { flex: 1 1 10rem; min-width: 0; accent-color: var(--orange); }
+	.tp-controls button { font: inherit; font-size: 0.9rem; padding: 0.35rem 0.9rem; border: 1px solid var(--ink); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
+	.tp-controls button:hover { background: var(--ink); color: var(--paper-soft); }
+	.tp-controls .tp-auto { margin-left: auto; min-width: 4.4rem; border-color: #aaa396; color: #454b55; }
+	.tp-controls :focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
+	#tp-plot { display: block; width: 100%; height: 260px; margin: 0.8rem 0 0.4rem; }
+	#tp-plot .out { stroke: #aaa396; fill: #aaa396; }
+	#tp-plot .check { stroke: var(--orange); fill: var(--orange); }
+	#tp-plot .win { stroke: #047857; fill: #047857; }
+	#tp-plot .floor { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 5; }
+	.tp-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.82rem; color: var(--muted); }
+	.tp-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.35rem; }
+	.tp-l-out::before { background: #aaa396; }
+	.tp-l-check::before { background: var(--orange); }
+	.tp-l-win::before { background: #047857; }
+	.tp-legend .tp-l-line::before { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed var(--ink); vertical-align: 4px; }
+	.tp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; margin-top: 1rem; }
+	.tp-stats strong { display: block; font-size: 1.25rem; line-height: 1.3; }
+	.tp-stats span { display: block; font-size: 0.82rem; line-height: 1.35; color: var(--muted); }
+	.tp .bad { color: #b42318; }
+	.tp-stats .good { color: #047857; }
+	#tp-cs { display: block; width: 100%; max-width: 420px; margin: 0.5rem auto 0; }
+	#tp-cs text { font-size: 14px; fill: var(--ink); }
+	#tp-cs line { stroke-width: 3; }
+	#tp-cs .cs-x line { stroke: var(--ink); }
+	#tp-cs .cs-e line { stroke: var(--orange); }
+	#tp-cs .cs-e path { fill: var(--orange); }
+	#tp-cs .cs-elabel { fill: #a84e20; font-weight: 700; }
+	#tp-cs .cs-range { stroke: #e3a27f; stroke-width: 8; stroke-linecap: round; }
+	#tp-cs .cs-mid { stroke: var(--muted); stroke-width: 1.5; }
+	#tp-cs circle { fill: #047857; }
+	.tp .tp-cap { font-size: 0.82rem; line-height: 1.5; color: var(--muted); }
+	.tp .tp-formula { text-align: center; font-size: 1.25rem; }
+	.tp-bar { display: flex; height: 3rem; margin-top: 1rem; border-radius: 6px; overflow: hidden; background: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 7px); }
+	.tp-rest { width: 91.765%; background: var(--line); display: flex; align-items: center; padding-left: 0.8rem; font-size: 0.88rem; }
+	.tp-head { background: var(--orange); transition: width 0.2s; }
+			.tp-race { display: grid; grid-template-columns: 4.2rem 1fr 1fr; gap: 0.3rem 0.9rem; align-items: center; font-size: 0.88rem; line-height: 1.2; }
+	.tp-race h3 { margin: 0 0 0.3rem; font-size: 0.95rem; }
+	.tp-r-a, .tp-r-b { display: grid; gap: 2px; height: 1.2rem; align-content: center; }
+	.tp-race i { display: block; height: 0.45rem; border-radius: 2px; transform-origin: left; }
+	.tp-r-a i { height: 0.7rem; }
+	.tp-r-full { background: var(--orange); }
+	.tp-r-stub { background: #aaa396; width: 25%; }
+	.tp-r-word.win { color: #047857; font-weight: 700; }
+	.tp-r-more { grid-column: 1 / -1; color: var(--muted); font-size: 0.82rem; padding: 0.2rem 0 0.5rem; }
+	.tp .tp-r-total { margin: 0; font-size: 0.82rem; color: var(--muted); }
+	.tp-r-total b { display: block; font-size: 1.25rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+	.tp-r-play { margin-top: 0.9rem; }
+	.tp-race + .tp-legend { margin-top: 0.9rem; }
+	.tp-l-low::before { background: #aaa396; }
+	.tp .tp-prompt { margin-top: 0; font-size: 1.1rem; }
+	.tp-prompt span { color: #047857; font-weight: 700; }
+	.tp-spec { display: grid; grid-template-columns: 6.2rem repeat(4, 1fr); gap: 0.4rem; align-items: center; font-size: 0.85rem; line-height: 1.25; }
+	.tp-spec b { min-height: 2.5rem; display: grid; place-items: center; border: 1px dashed #aaa396; border-radius: 6px; font-size: 0.95rem; }
+	.tp-spec b.on { border: 1px solid var(--orange); background: #f3cdb5; }
+	.tp-spec b.ok { border: 1px solid #047857; background: #a9e3cd; }
+	.tp-spec b.no { border: 1px solid #aaa396; background: transparent; color: var(--muted); text-decoration: line-through; }
+	.tp #tp-sp-text { min-height: 5em; }
+	.tp-blk { display: grid; grid-template-columns: 1.1rem repeat(4, 1fr) 4.6rem; gap: 0.3rem; font-size: 0.85rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+	.tp-blk > span { display: grid; place-items: center; font-weight: 700; }
+	.tp-blk > .tp-blk-h { font-weight: 400; font-size: 0.75rem; color: var(--muted); }
+	.tp-blk b, .tp-blk em { min-height: 2.7rem; display: grid; place-items: center; align-content: center; gap: 1px; border: 1px dashed #aaa396; border-radius: 6px; font-weight: 400; font-style: normal; text-align: center; }
+	.tp-blk em { border: 1px solid var(--line); background: var(--line); }
+	.tp-blk small { font-size: 0.72rem; color: #5d6470; }
+	.tp-blk small.max { color: var(--ink); font-weight: 700; }
+	.tp-blk .id { color: var(--muted); }
+	.tp-blk .on { border: 1px solid var(--orange); background: #f3cdb5; }
+	.tp-blk .ok { border: 1px solid #047857; background: #a9e3cd; font-weight: 700; }
+	.tp-blk .no { opacity: 0.4; }
+	.tp #tp-blk-text { min-height: 6.6em; font-size: 0.95rem; line-height: 1.5; }
+	.tp-mem { display: grid; grid-template-columns: 1.6rem 1fr 1fr 1fr 1.6rem; gap: 2px; margin: 1rem 0 0.3rem; font-size: 0.85rem; }
+	.tp-mem i { font-style: normal; text-align: center; padding: 0.55rem 0.2rem; border-radius: 4px; background: var(--line); border: 1px solid var(--line); }
+	.tp-mem i.on { background: #f3cdb5; border-color: var(--orange); font-weight: 700; }
+	.tp ul { padding-left: 1.2rem; }
+	.tp li { margin: 0.35rem 0; }
+	.tp .tp-sub { font-size: 0.9rem; margin: 0.9rem 0 0.3rem; }
+	.tp-copies { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); height: 2.4rem; }
+	.tp-copies i { border: 1px solid var(--paper-soft); background: #ebe6dc; border-radius: 4px; }
+	.tp-copies i.on { background: var(--orange); }
+	.tp-copies::after { content: ''; position: absolute; left: 47.34%; top: -6px; bottom: -6px; border-left: 3px dashed var(--ink); }
+	.tp .tp-linecap { margin-top: 0.5rem; }
+	.tp-bytes { margin: 1rem 0; font-size: 0.9rem; }
+	.tp-bytes div { display: grid; grid-template-columns: 7rem 1fr 4.2rem; align-items: center; gap: 0.7rem; margin: 0.4rem 0; }
+	.tp-bytes i { display: block; height: 1.3rem; border-radius: 4px; background: #aaa396; }
+	.tp-bytes i.tp-small { background: var(--orange); }
+	.tp-scroll { overflow-x: auto; }
+	.tp table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+	.tp th, .tp td { text-align: left; padding: 0.5rem 0.7rem 0.5rem 0; border-bottom: 1px solid var(--line); }
+	.tp .tp-hi td { font-weight: 700; }
+	.tp td:not(:first-child) { white-space: nowrap; }
+	.tp th { line-height: 1.3; vertical-align: bottom; }
+	.tp-take { margin: 2.5rem 0 1.5rem; padding: 1rem 1.2rem; background: #f3cdb555; border-radius: 8px; }
+	.tp a.tp-repro { display: block; margin: 1.6rem 0 0; padding: 1.1rem 1.2rem; border-radius: 10px; background: var(--panel); color: #f3efe6; text-decoration: none; }
+	.tp a.tp-repro:hover .tp-repro-link { text-decoration: underline; }
+	.tp a.tp-repro:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+	.tp-repro-tag { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: #f0a37a; }
+	.tp-repro-text { display: block; margin: 0.4rem 0 0.6rem; font-size: 0.98rem; line-height: 1.55; }
+	.tp-repro-link { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; font-weight: 700; color: #fff; }
+	.tp details { font-size: 0.9rem; }
+	.tp summary { cursor: pointer; font-weight: 700; }
+	@media (max-width: 560px) {
+		.tp-funnels { gap: 0.8rem; }
+		.tp-stats strong { font-size: 1.05rem; }
+		.tp #tp-blk-text { min-height: 8.2em; }
+	}
+	@media (prefers-reduced-motion: reduce) { .tp-head { transition: none; } }
+</style>
+
+<script>
+	const $ = (id: string) => document.getElementById(id)!;
+	const N = 120, D = 64, G = 16;
+	type Vec = number[];
+	let query: Vec = [];
+	let weights: Vec[] = [];
+
+	const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+	const dot = (a: Vec, b: Vec) => a.reduce((s, v, i) => s + v * b[i], 0);
+	const unit = (a: Vec) => { const n = Math.sqrt(dot(a, a)); return a.map((v) => v / n); };
+	const argmax = (a: Vec) => a.indexOf(Math.max(...a));
+
+	function newQuery() {
+		query = unit(Array.from({ length: D }, gauss));
+		// A few candidates are related to the query; the rest are random.
+		const related = [0.62, 0.59, 0.55, 0.48, 0.4];
+		weights = Array.from({ length: N }, (_, i) => {
+			const noise = unit(Array.from({ length: D }, gauss));
+			const c = related[i] ?? 0;
+			return unit(noise.map((v, d) => c * query[d] + Math.sqrt(1 - c * c) * v));
+		});
+		// Shuffle so that position says nothing about the score.
+		for (let i = N - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[weights[i], weights[j]] = [weights[j], weights[i]];
+		}
+		draw();
+	}
+
+	// Low-bit score and its group-wise Cauchy–Schwarz radius.
+	function firstPass(w: Vec, bits: number) {
+		const levels = 2 ** (bits - 1) - 1;
+		let score = 0, radius = 0;
+		for (let g = 0; g < D; g += G) {
+			const x = query.slice(g, g + G), v = w.slice(g, g + G);
+			const scale = Math.max(...v.map(Math.abs)) / levels;
+			const low = v.map((a) => Math.round(a / scale) * scale);
+			const lost = v.map((a, i) => a - low[i]);
+			score += dot(x, low);
+			radius += Math.sqrt(dot(x, x) * dot(lost, lost));
+		}
+		return { score, radius: radius + 1e-12 };
+	}
+
+	function draw() {
+		const bits = Number(($('tp-bits') as HTMLInputElement).value);
+		const cheap = weights.map((w) => firstPass(w, bits));
+		const exact = weights.map((w) => dot(query, w));
+		const leader = argmax(cheap.map((c) => c.score));
+		const floor = exact[leader];
+		const keep = cheap.map((c) => c.score + c.radius >= floor);
+		const winner = argmax(exact.map((s, i) => (keep[i] ? s : -Infinity)));
+		const truth = argmax(exact);
+
+		const lo = Math.min(...cheap.map((c) => c.score - c.radius)) - 0.03;
+		const hi = Math.max(...cheap.map((c) => c.score + c.radius)) + 0.03;
+		const W = $('tp-plot').clientWidth, H = 260;
+		$('tp-plot').setAttribute('viewBox', `0 0 ${W} ${H}`);
+		const y = (s: number) => H - 5 - ((s - lo) / (hi - lo)) * (H - 10);
+		let marks = '';
+		cheap.forEach((c, i) => {
+			const x = 8 + (i * (W - 16)) / (N - 1);
+			const cls = i === winner ? 'win' : keep[i] ? 'check' : 'out';
+			const r = i === winner ? 6 : keep[i] ? 4 : 2.2;
+			const width = i === winner ? 3 : keep[i] ? 2 : 1;
+			marks += `<g class="${cls}"><line x1="${x}" x2="${x}" y1="${y(c.score - c.radius)}" y2="${y(c.score + c.radius)}" stroke-width="${width}"/><circle cx="${x}" cy="${y(c.score)}" r="${r}"/></g>`;
+		});
+		$('tp-plot').innerHTML = marks + `<line class="floor" x1="0" x2="${W}" y1="${y(floor)}" y2="${y(floor)}"/>`;
+
+		$('tp-bits-out').textContent = `${bits} bits`;
+		$('tp-checked').textContent = String(keep.filter(Boolean).length);
+		const verdict = (id: string, ok: boolean) => {
+			$(id).textContent = ok ? 'Right winner' : 'Wrong winner';
+			$(id).className = ok ? 'good' : 'bad';
+		};
+		verdict('tp-cheap', leader === truth);
+		verdict('tp-two', winner === truth);
+	}
+
+		// Full scan against two passes, row by row. Bars start filled, so the panel reads without JavaScript.
+	const bars = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
+	const FULL_MS = 3000, TWO_MS = 880; // same ratio as 1.47 ms to 0.43 ms
+	let raceTimers: number[] = [];
+	let raceFrame = 0;
+	function race() {
+		raceTimers.forEach(clearTimeout);
+		cancelAnimationFrame(raceFrame);
+		raceTimers = [];
+		const full = bars('.tp-r-a i'), stubs = bars('.tp-r-b .tp-r-stub'), kept = bars('.tp-r-b .tp-r-full');
+		[...full, ...stubs, ...kept].forEach((b) => {
+			b.style.transition = 'none';
+			b.style.transform = 'scaleX(0)';
+		});
+		$('tp-r-win').classList.remove('win');
+		void $('tp-r-ta').offsetWidth;
+		const grow = (b: HTMLElement, at: number, ms: number) =>
+			raceTimers.push(window.setTimeout(() => {
+				b.style.transition = `transform ${ms}ms linear`;
+				b.style.transform = 'scaleX(1)';
+			}, at));
+		full.forEach((b, i) => grow(b, (i * FULL_MS) / full.length, FULL_MS / full.length));
+		stubs.forEach((b, i) => grow(b, i * 60, 60));
+		kept.forEach((b, i) => grow(b, 600 + i * 140, 140));
+		raceTimers.push(window.setTimeout(() => $('tp-r-win').classList.add('win'), TWO_MS));
+		const start = performance.now();
+		const tick = () => {
+			const t = performance.now() - start;
+			$('tp-r-ta').textContent = `${(Math.min(t / FULL_MS, 1) * 1.47).toFixed(2)} ms`;
+			$('tp-r-tb').textContent = `${(Math.min(t / TWO_MS, 1) * 0.43).toFixed(2)} ms`;
+			if (t < FULL_MS) raceFrame = requestAnimationFrame(tick);
+		};
+		tick();
+	}
+	$('tp-r-win').classList.add('win');
+
+	// One round of speculative decoding, step by step.
+	const DRAFT = ['four', '.', 'So'];
+	const CHECK = ['four', '.', 'Now', '…'];
+	const SPEC_TEXT = [
+		'Without a draft model, the large model produces one token per step.',
+		'The draft model scans its vocabulary and proposes “four”.',
+		'It scans again and proposes “.”',
+		'A third scan, and it proposes “So”.',
+		'The large model scores all four positions in one call to its head.',
+		'Two proposals match. The third is replaced by the large model’s own token. That makes three tokens from one large-model step.',
+	];
+	let specStep = 0;
+	function drawSpec() {
+		const done = specStep === 5;
+		DRAFT.forEach((t, i) => {
+			$(`tp-d${i}`).textContent = specStep > i ? t : '';
+			$(`tp-d${i}`).className = done ? (i < 2 ? 'ok' : 'no') : specStep > i ? 'on' : '';
+		});
+		CHECK.forEach((t, i) => {
+			$(`tp-t${i}`).textContent = specStep > 3 ? t : '';
+			$(`tp-t${i}`).className = done ? (i < 3 ? 'ok' : 'no') : specStep > 3 ? 'on' : '';
+		});
+		$('tp-sp-out').textContent = done ? 'four. Now' : '…';
+		$('tp-sp-text').textContent = SPEC_TEXT[specStep];
+		$('tp-sp-count').textContent = specStep === 0 ? '0' : specStep < 4 ? `${specStep} draft` : '3 draft + 1 large';
+		$('tp-sp-next').textContent = done ? 'Start again' : 'Next step';
+	}
+
+	// The kernel's block rule on 20 made-up tokens: rough score, bound, and real score for kept blocks.
+	const BLK_S = [10.2, 8.1, 11.0, 9.5, 9.0, 11.47, 10.3, 7.2, 10.6, 11.9, 9.9, 8.8, 10.1, 9.4, 11.8, 10.9, 9.1, 9.3, 8.0, 7.5];
+	const BLK_B = [0.5, 0.6, 0.4, 0.5, 0.5, 0.5, 0.6, 0.4, 0.5, 0.4, 0.6, 0.5, 0.5, 0.6, 1.3, 0.5, 0.5, 0.5, 0.6, 0.4];
+	const BLK_R = [0, 0, 0, 0, 9.25, 11.75, 10.5, 7.38, 10.75, 12.0, 10.0, 9.0, 10.25, 9.5, 12.5, 11.0, 0, 0, 0, 0];
+	const BLK_BAR = 12.0 - 12.0 / 256;
+	const BLK_TEXT = [
+		'Twenty tokens, numbered 0 to 19, in five blocks of four. Nothing has been scored yet.',
+		'First pass. Each token gets a rough score from the 4-bit weights and, under it, the most its real score could be. Only the highest limit in each block is stored.',
+		'The best rough score is 11.9, in block C, so that token is scored with the real weights first: 12.0. Lowered slightly to allow for rounding, that sets the bar at 11.95.',
+		'A block is skipped only if its limit is under the bar. A and E are out: 8 tokens never touch the real weights. B stays at 11.97, which could still round up to a tie, and ties are settled on real scores.',
+		'Second pass. The 12 tokens in B, C and D are scored with the real weights.',
+		'12.5 in block D wins. The first pass had 11.9 in block C ahead, but the winner had a wide range, from 11.8 up to 13.1, and that kept block D alive.',
+	];
+	const blkFmt = (n: number) => n.toFixed(2).replace(/0$/, '');
+	const blkLimit = BLK_S.map((v, i) => v + BLK_B[i]);
+	const blkMax = [0, 1, 2, 3, 4].map((j) => Math.max(...blkLimit.slice(j * 4, j * 4 + 4)));
+	const blkSeed = argmax(BLK_S), blkWin = argmax(BLK_R);
+	const blkKept = blkMax.map((m, j) => !(m < BLK_BAR) || Math.floor(blkSeed / 4) === j);
+	let blkStep = 0;
+	function drawBlk() {
+		const st = blkStep;
+		let html = `<span></span><span class="tp-blk-h" style="grid-column:2 / 6">tokens</span><span class="tp-blk-h">block limit</span>`;
+		for (let j = 0; j < 5; j++) {
+			const out = st >= 3 && !blkKept[j];
+			html += `<span>${'ABCDE'[j]}</span>`;
+			for (let t = j * 4; t < j * 4 + 4; t++) {
+				let cls = '', top = blkFmt(BLK_S[t]), sub = `≤ ${blkFmt(blkLimit[t])}`;
+				const isMax = blkLimit[t] === blkMax[j];
+				if (st === 0) { cls = 'id'; top = String(t); sub = ''; }
+				else if (out) cls = 'no';
+				else if (st >= 4 || (st >= 2 && t === blkSeed)) { cls = st === 5 && t === blkWin ? 'ok' : 'on'; top = blkFmt(BLK_R[t]); sub = 'real'; }
+				html += `<b class="${cls}"><span>${top}</span>${sub ? `<small class="${isMax && sub !== 'real' ? 'max' : ''}">${sub}</small>` : ''}</b>`;
+			}
+			html += st === 0 ? '<em></em>' : `<em class="${st >= 3 ? (out ? 'no' : 'on') : ''}"><span>≤ ${blkFmt(blkMax[j])}</span>${st >= 3 ? `<small>${out ? 'skip' : 'keep'}</small>` : ''}</em>`;
+		}
+		$('tp-blk').innerHTML = html;
+		$('tp-blk-text').textContent = BLK_TEXT[st];
+		$('tp-blk-count').textContent = st === 0 ? '' : `Step ${st} of 5`;
+		$('tp-blk-next').textContent = st === 5 ? 'Start again' : 'Next step';
+	}
+
+	// Measured: rows, normal head and two-pass head in microseconds.
+	const BATCH = [
+		[1, 1466, 433], [4, 1419, 449], [8, 1438, 480], [16, 1481, 498], [17, 1932, 911], [32, 1982, 1016],
+		[33, 1976, 1433], [48, 2024, 1561], [49, 2031, 2009], [64, 2079, 2084], [128, 2332, 4168],
+	];
+	function drawBatch() {
+		const [rows, normal, two] = BATCH[Number(($('tp-batch') as HTMLInputElement).value)];
+		const label = rows === 1 ? '1 row' : `${rows} rows`;
+		const reads = Math.ceil(rows / 16);
+		$('tp-batch-out').textContent = label;
+		$('tp-batch').setAttribute('aria-valuetext', label);
+		$('tp-b-reads').textContent = `${reads} × 205 MB`;
+		$('tp-copies').innerHTML = Array.from({ length: 8 }, (_, i) => `<i class="${i < reads ? 'on' : ''}"></i>`).join('');
+		$('tp-b-n').style.width = `${(normal / 4168) * 100}%`;
+		$('tp-b-t').style.width = `${(two / 4168) * 100}%`;
+		$('tp-b-nt').textContent = `${(normal / 1000).toFixed(2)} ms`;
+		$('tp-b-tt').textContent = `${(two / 1000).toFixed(2)} ms`;
+		const gain = normal / two;
+		$('tp-b-verdict').innerHTML = Math.abs(gain - 1) < 0.02
+			? '<strong>No gain.</strong>'
+			: gain > 1 ? `Two passes: <strong>${gain.toFixed(1)}× faster</strong>.` : `Two passes: <strong class="bad">${(1 / gain).toFixed(1)}× slower</strong>.`;
+	}
+
+	$('tp-sp-next').addEventListener('click', () => { specStep = (specStep + 1) % 6; drawSpec(); });
+	$('tp-batch').addEventListener('input', drawBatch);
+	$('tp-blk-next').addEventListener('click', () => { blkStep = (blkStep + 1) % 6; drawBlk(); });
+	drawSpec();
+	drawBlk();
+	drawBatch();
+
+	// Measured: time per token with the stock head, and the stock head alone at batch 8, in ms.
+	const STEP_MS = 17.04, HEAD_MS = 1.438;
+	const SPEEDS = [1, 1.5, 2, 3, 5, 10, 50, Infinity];
+	function drawSpeed() {
+		const s = SPEEDS[Number(($('tp-speed') as HTMLInputElement).value)];
+		const head = HEAD_MS / s;
+		const label = s === Infinity ? 'infinite' : `${s}×`;
+		$('tp-speed-out').textContent = label;
+		$('tp-speed').setAttribute('aria-valuetext', label);
+		$('tp-head').style.width = `${(head / STEP_MS) * 100}%`;
+		$('tp-result').innerHTML = `Time per token: <strong>${(STEP_MS - HEAD_MS + head).toFixed(2)} ms</strong>, or <strong>${(((HEAD_MS - head) / STEP_MS) * 100).toFixed(1)}%</strong> less time.`;
+	}
+
+	function drawAngle() {
+		const deg = Number(($('tp-angle') as HTMLInputElement).value);
+		const rad = (deg * Math.PI) / 180, cos = Math.cos(rad);
+		$('tp-cs-e').setAttribute('transform', `rotate(${-deg} 170 115)`);
+		$('tp-cs-label').setAttribute('x', String(170 + 94 * cos));
+		$('tp-cs-label').setAttribute('y', String(115 - 94 * Math.sin(rad) - (deg < 15 ? 12 : -5)));
+		$('tp-cs-dot').setAttribute('cx', String(170 + 120 * cos));
+		$('tp-angle-out').textContent = `${deg}°`;
+		$('tp-angle').setAttribute('aria-valuetext', `${deg} degrees`);
+		const error = 0.5 * cos;
+		const sign = Math.abs(error) < 0.005 ? '' : error > 0 ? '+' : '−';
+		$('tp-cs-result').innerHTML = `Error: <strong>${sign}${Math.abs(error).toFixed(2)}</strong>. Exact score: <strong>${(30.8 + error).toFixed(2)}</strong>.`;
+	}
+
+	$('tp-angle').addEventListener('input', drawAngle);
+	$('tp-bits').addEventListener('input', draw);
+	$('tp-new').addEventListener('click', newQuery);
+	$('tp-speed').addEventListener('input', drawSpeed);
+	window.addEventListener('resize', draw);
+	newQuery();
+	drawAngle();
+	drawSpeed();
+
+	// Every panel plays by itself while it is on screen, until it is paused or its controls are touched.
+	// With reduced motion requested, panels start paused.
+	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const readMs = (text: string) => 1400 + text.length * 32;
+	const slide = (id: string) => $(id) as HTMLInputElement;
+	function autoplay(name: string, step: () => number, controls: string[] = []) {
+		const btn = $(`tp-auto-${name}`);
+		const panel = btn.closest('.tp-panel')!;
+		const live = [...panel.querySelectorAll('[aria-live]')];
+		let paused = still, visible = false, timer = 0;
+		const tick = () => { timer = window.setTimeout(tick, step()); };
+		const sync = () => {
+			btn.textContent = paused ? 'Play' : 'Pause';
+			live.forEach((el) => el.setAttribute('aria-live', paused ? 'polite' : 'off'));
+			clearTimeout(timer);
+			if (!paused && visible && !document.hidden) timer = window.setTimeout(tick, 700);
+		};
+		btn.addEventListener('click', () => { paused = !paused; sync(); });
+		controls.forEach((id) => $(id).addEventListener($(id).tagName === 'INPUT' ? 'input' : 'click', () => { paused = true; sync(); }));
+		document.addEventListener('visibilitychange', sync);
+		new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; sync(); }, { threshold: 0.35 }).observe(panel);
+		sync();
+	}
+	const cycle = (id: string, redraw: () => void, hold: number[]) => () => {
+		const el = slide(id), i = (Number(el.value) - Number(el.min) + 1) % (Number(el.max) - Number(el.min) + 1);
+		el.value = String(i + Number(el.min));
+		redraw();
+		return hold.includes(i) ? 2600 : 1500;
+	};
+	autoplay('race', () => { race(); return FULL_MS + 2600; });
+	const BITS_SEQ = [4, 4, 2, 2, 2, 8, 8];
+	let bitsAt = 0;
+	autoplay('bits', () => {
+		bitsAt = (bitsAt + 1) % BITS_SEQ.length;
+		slide('tp-bits').value = String(BITS_SEQ[bitsAt]);
+		newQuery();
+		return 2400;
+	}, ['tp-bits', 'tp-new']);
+	let angleDir = 1;
+	autoplay('angle', () => {
+		const el = slide('tp-angle');
+		const deg = Math.max(0, Math.min(180, Number(el.value) + 2 * angleDir));
+		if (deg === 0 || deg === 180) angleDir = -angleDir;
+		el.value = String(deg);
+		drawAngle();
+		return deg === 0 || deg === 180 ? 1000 : 45;
+	}, ['tp-angle']);
+	autoplay('speed', cycle('tp-speed', drawSpeed, [3, 7]), ['tp-speed']);
+	autoplay('spec', () => { specStep = (specStep + 1) % 6; drawSpec(); return readMs(SPEC_TEXT[specStep]); }, ['tp-sp-next']);
+	autoplay('batch', cycle('tp-batch', drawBatch, [10]), ['tp-batch']);
+	autoplay('blk', () => { blkStep = (blkStep + 1) % 6; drawBlk(); return readMs(BLK_TEXT[blkStep]); }, ['tp-blk-next']);
+</script>
+
+<style is:global>
+	body {
+		--ink: #20211f;
+		font-family: Arial, Helvetica, sans-serif;
+		--paper-soft: #fcfbf8;
+		--muted: #61625d;
+		--line: #deddd6;
+		--orange: #c65d32;
+		--accent-dark: #086e63;
+		--serif: 'Source Serif 4 Variable', Georgia, serif;
+		--mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+		background: var(--paper-soft);
+	}
+	.mast, .end {
+		display: flex; align-items: center; gap: 1.6rem;
+		max-width: none; margin: 0 3vw; padding: 1.1rem 0;
+		font-size: .91rem; border-bottom: 1px solid var(--line);
+	}
+	.mast .brand { margin-right: auto; font-size: 1.12rem; font-weight: bold; letter-spacing: -.03em; }
+	.brand span { color: var(--orange); margin-right: .25rem; }
+	.end { justify-content: space-between; border-top: 1px solid var(--line); }
+	.opening { text-align: center; margin: clamp(2.5rem,5vw,5rem) auto 0; padding: 0 1rem; }
+	.category, .contents summary, .tp-panel::before, .note b, .results caption {
+		font: 12px/1.5 var(--mono); letter-spacing: .09em; text-transform: uppercase;
+	}
+	.category { color: #a04721; }
+	.opening h1 {
+		margin: 1rem auto 1.35rem; max-width: 880px; text-wrap: balance;
+		font: 540 clamp(2rem,4.1vw,3.4rem)/1.1 var(--serif); letter-spacing: -.035em;
+	}
+	.byline { font-size: 1rem; color: var(--muted); }
+	.byline a { color: var(--ink); text-decoration: none; }
+	.source { font-size: .9rem; }
+	.flow { max-width: 720px; margin: 2.1rem auto 3.8rem; }
+	.flow svg { display: block; width: 100%; }
+	.flow figcaption { display: grid; grid-template-columns: 30% 40% 30%; font-size: .9rem; line-height: 1.35; color: var(--muted); }
+	.flow b { display: block; font: 600 1.18rem/1.7 var(--mono); color: var(--ink); }
+	.flow span:nth-child(2) b { color: #a04721; }
+	.flow span:last-child b { color: var(--accent-dark); }
+	@media (prefers-reduced-motion: no-preference) {
+		.flow path { stroke-dasharray: 400; animation: draw 1.1s ease-out both; }
+		.flow path:nth-child(n+28) { animation-delay: .75s; }
+		@keyframes draw { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
+	}
+	.layout { max-width: 1230px; margin: auto; display: grid; grid-template-columns: 1fr minmax(0,690px) 1fr; padding: 0 24px; }
+	.contents { position: sticky; top: 2rem; align-self: start; max-height: calc(100vh - 4rem); overflow: auto; }
+	.contents summary { color: var(--muted); cursor: pointer; margin-bottom: .7rem; }
+	.contents a { display: block; font-size: .93rem; line-height: 1.45; padding: .28rem 0 .28rem 12px; border-left: 1px solid var(--line); color: var(--muted); text-decoration: none; }
+	.contents a[aria-current], .contents a:hover { color: var(--accent-dark); border-color: var(--accent-dark); }
+	.tp { position: relative; grid-column: 2; width: 100%; max-width: none; padding: 0 0 5rem; scroll-margin-top: 2rem; counter-reset: figure; }
+	.tp > p:not(.tp-cap), .tp > ul { font: 400 1.23rem/1.65 var(--serif); color: var(--ink); margin: 1.1em 0; }
+	.tp > p.tp-lede:first-of-type { margin-top: 0; }
+	.tp h2 { font: 570 2rem/1.2 var(--serif); letter-spacing: -.025em; margin: 3.6rem 0 1rem; scroll-margin-top: 2rem; }
+	.note { position: absolute; left: calc(100% + 54px); width: 172px; font-size: .92rem; color: var(--muted); line-height: 1.55; }
+	.note b { display: block; color: var(--ink); margin-bottom: .5rem; }
+	.tp-panel { border: solid var(--line); border-width: 1px 0; padding: 1.25rem 0; border-radius: 0; margin: 2rem 0; counter-increment: figure; }
+	.tp-panel::before { display: block; content: 'Fig. ' counter(figure, decimal-leading-zero) '  /  ' attr(data-label); margin-bottom: 1.2rem; color: var(--muted); }
+	.tp-controls button { border-radius: 2px; }
+	.tp .tp-cap { font-size: .92rem; }
+	.tp-stats strong, .tp td:not(:first-child) { font-family: var(--mono); }
+	.tp .tp-scroll { margin: 2rem 0; }
+	.tp table { font-size: .97rem; }
+	.tp .results caption { text-align: left; padding-bottom: .6rem; }
+	.results :is(td,th):not(:first-child) { text-align: right; padding-right: 0; }
+	.results td:last-child { color: var(--accent-dark); font-weight: 700; }
+	@media (max-width: 1199px) {
+		.layout { display: block; max-width: 738px; }
+		.contents { position: static; max-height: none; margin: 1.8rem 0; border-block: 1px solid var(--line); padding: .9rem 0; }
+		.contents:not([open]) summary { margin: 0; }
+		.note { position: static; width: auto; margin-bottom: 1.4rem; }
+		.note:first-child { margin-top: 2rem; }
+	}
+	@media (max-width: 600px) {
+		.mast { gap: .9rem; font-size: .82rem; margin: 0 16px; }
+		.mast .brand { font-size: .97rem; }
+		.mast a:last-child { display: none; }
+		.flow { margin: 1.5rem auto 2rem; }
+		.flow figcaption { font-size: .78rem; }
+		.flow b { font-size: .95rem; }
+		.layout { padding: 0 18px; }
+		.tp h2 { font-size: 1.7rem; }
+		.tp > p:not(.tp-cap), .tp > ul { font-size: 1.1rem; }
+		.tp table { font-size: .81rem; }
+		.tp :is(th,td) { padding-right: .35rem; }
+	}
+</style>
+
+<script>
+	const menu = document.querySelector<HTMLDetailsElement>('.contents')!;
+	const compact = matchMedia('(max-width: 1199px)');
+	function resizeMenu() { menu.open = !compact.matches; }
+	resizeMenu();
+	compact.addEventListener('change', resizeMenu);
+	const anchors = Array.from(menu.querySelectorAll('a'));
+	const targets = anchors.map(a => document.getElementById(a.hash.slice(1))!);
+	let current = -1;
+	function highlightSection() {
+		const next = Math.max(0, targets.findLastIndex(el => el.getBoundingClientRect().top <= 90));
+		if (current === next) return;
+		anchors[current]?.removeAttribute('aria-current');
+		anchors[next].setAttribute('aria-current', 'location');
+		current = next;
+	}
+	highlightSection();
+	addEventListener('scroll', highlightSection, { passive: true });
+</script>

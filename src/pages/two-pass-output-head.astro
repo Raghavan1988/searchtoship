@@ -191,21 +191,26 @@ const pageDescription =
 				led the first pass. A head that trusts its 4-bit scores would have answered A.
 			</p>
 			<p>
-				The chart runs the same rule on 120 random candidates. At 4 bits, two or three of them need an
-				exact score. Drag it down to 2 bits and press New query a few times: the ranges get so wide that
-				forty-odd need one, and the first pass alone names the wrong winner about half the time. The second
-				pass still gets it right.
+				The chart runs the same rule on 120 candidates, one step at a time, and alternates between two
+				kinds of query. With a clear winner, one or two candidates survive the first pass. In a close
+				race about sixteen do, and the first pass often has the wrong one in front. The second pass has
+				more to score and still returns the right winner.
 			</p>
 			<div class="tp-panel">
+				<p class="tp-purpose">
+					What this shows: how many candidates the second pass has to score, and whether the first pass
+					alone would have named the right winner.
+				</p>
+				<p class="tp-prompt" id="tp-kind"></p>
+				<svg id="tp-plot" role="img" aria-label="Candidate scores with error bars"></svg>
+				<p class="tp-result" aria-live="polite" id="tp-plot-text"></p>
 				<div class="tp-controls">
-					<label for="tp-bits">First pass: <strong id="tp-bits-out">4 bits</strong></label>
-					<input id="tp-bits" type="range" min="2" max="8" value="4" step="1" />
-					<button id="tp-new" type="button">New query</button>
+					<button id="tp-new" type="button">Next step</button>
+					<span id="tp-plot-count"></span>
 					<button id="tp-auto-bits" class="tp-auto" type="button">Pause</button>
 				</div>
-				<svg id="tp-plot" role="img" aria-label="Candidate scores with error bars"></svg>
 				<div class="tp-legend">
-					<span class="tp-l-out">skipped</span>
+					<span class="tp-l-out">dropped</span>
 					<span class="tp-l-check">scored exactly</span>
 					<span class="tp-l-win">winner</span>
 					<span class="tp-l-line">exact score of the first-pass leader</span>
@@ -215,7 +220,7 @@ const pageDescription =
 					<div><strong id="tp-cheap">–</strong><span>first pass alone</span></div>
 					<div><strong id="tp-two">–</strong><span>two passes</span></div>
 				</div>
-				<p class="tp-cap">Runs in the browser on random 64-dimensional vectors, not on model weights.</p>
+				<p class="tp-cap">Runs in the browser on 64-dimensional vectors with a 4-bit first pass, not on model weights.</p>
 			</div>
 
 			<h2 id="bound">The ranges come from Cauchy–Schwarz</h2>
@@ -552,7 +557,11 @@ const pageDescription =
 	.tp-controls .tp-auto { margin-left: auto; min-width: 4.4rem; border-color: #aaa396; color: #454b55; }
 	.tp-controls :focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
 	#tp-plot { display: block; width: 100%; height: 260px; margin: 0.8rem 0 0.4rem; }
-	#tp-plot .out { stroke: #aaa396; fill: #aaa396; }
+	#tp-plot .plain { stroke: #aaa396; fill: #aaa396; }
+	#tp-plot .out { stroke: #aaa396; fill: #aaa396; opacity: 0.35; }
+	.tp .tp-purpose { margin: 0 0 0.6rem; font-size: 0.9rem; color: #5d6470; }
+	#tp-plot ~ .tp-legend { margin-top: 0.9rem; }
+	.tp #tp-plot-text { min-height: 5em; font-size: 0.95rem; line-height: 1.5; }
 	#tp-plot .check { stroke: var(--orange); fill: var(--orange); }
 	#tp-plot .win { stroke: #047857; fill: #047857; }
 	#tp-plot .floor { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 5; }
@@ -710,6 +719,7 @@ const pageDescription =
 	type Vec = number[];
 	let query: Vec = [];
 	let weights: Vec[] = [];
+	let close = true, stage = 1;
 
 	const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 	const dot = (a: Vec, b: Vec) => a.reduce((s, v, i) => s + v * b[i], 0);
@@ -718,18 +728,24 @@ const pageDescription =
 
 	function newQuery() {
 		query = unit(Array.from({ length: D }, gauss));
-		// A few candidates are related to the query; the rest are random.
-		const related = [0.62, 0.59, 0.55, 0.48, 0.4];
+		// Some candidates are built to score a set amount against the query; the rest are random.
+		// A clear query has one standing apart. A close race has sixteen within a hair of each other.
+		close = !close;
+		const related = close ? Array.from({ length: 16 }, (_, i) => 0.6 - i * 0.004) : [0.62, 0.56, 0.5, 0.44, 0.38];
 		weights = Array.from({ length: N }, (_, i) => {
-			const noise = unit(Array.from({ length: D }, gauss));
-			const c = related[i] ?? 0;
-			return unit(noise.map((v, d) => c * query[d] + Math.sqrt(1 - c * c) * v));
+			const noise = Array.from({ length: D }, gauss);
+			const c = related[i];
+			if (c === undefined) return unit(noise);
+			const along = dot(noise, query);
+			const side = unit(noise.map((v, d) => v - along * query[d]));
+			return side.map((v, d) => c * query[d] + Math.sqrt(1 - c * c) * v);
 		});
 		// Shuffle so that position says nothing about the score.
 		for (let i = N - 1; i > 0; i--) {
 			const j = Math.floor(Math.random() * (i + 1));
 			[weights[i], weights[j]] = [weights[j], weights[i]];
 		}
+		stage = 1;
 		draw();
 	}
 
@@ -749,8 +765,7 @@ const pageDescription =
 	}
 
 	function draw() {
-		const bits = Number(($('tp-bits') as HTMLInputElement).value);
-		const cheap = weights.map((w) => firstPass(w, bits));
+		const cheap = weights.map((w) => firstPass(w, 4));
 		const exact = weights.map((w) => dot(query, w));
 		const leader = argmax(cheap.map((c) => c.score));
 		const floor = exact[leader];
@@ -766,18 +781,31 @@ const pageDescription =
 		let marks = '';
 		cheap.forEach((c, i) => {
 			const x = 8 + (i * (W - 16)) / (N - 1);
-			const cls = i === winner ? 'win' : keep[i] ? 'check' : 'out';
-			const r = i === winner ? 6 : keep[i] ? 4 : 2.2;
-			const width = i === winner ? 3 : keep[i] ? 2 : 1;
-			marks += `<g class="${cls}"><line x1="${x}" x2="${x}" y1="${y(c.score - c.radius)}" y2="${y(c.score + c.radius)}" stroke-width="${width}"/><circle cx="${x}" cy="${y(c.score)}" r="${r}"/></g>`;
+			// Step 1: every rough score. 2: the leader and its bar. 3: what survives. 4: exact scores and the winner.
+			const on = stage >= 3 ? keep[i] : stage === 2 && i === leader;
+			const won = stage === 4 && i === winner;
+			const cls = won ? 'win' : on ? 'check' : stage >= 3 ? 'out' : 'plain';
+			const r = won ? 6 : on ? 4 : 2.2;
+			const width = won ? 3 : on ? 2 : 1;
+			const dotAt = stage === 4 && keep[i] ? exact[i] : c.score;
+			marks += `<g class="${cls}"><line x1="${x}" x2="${x}" y1="${y(c.score - c.radius)}" y2="${y(c.score + c.radius)}" stroke-width="${width}"/><circle cx="${x}" cy="${y(dotAt)}" r="${r}"/></g>`;
 		});
-		$('tp-plot').innerHTML = marks + `<line class="floor" x1="0" x2="${W}" y1="${y(floor)}" y2="${y(floor)}"/>`;
+		$('tp-plot').innerHTML = marks + (stage >= 2 ? `<line class="floor" x1="0" x2="${W}" y1="${y(floor)}" y2="${y(floor)}"/>` : '');
 
-		$('tp-bits-out').textContent = `${bits} bits`;
-		$('tp-checked').textContent = String(keep.filter(Boolean).length);
+		const kept = keep.filter(Boolean).length;
+		$('tp-kind').textContent = close ? 'Query: a close race' : 'Query: a clear winner';
+		$('tp-plot-count').textContent = `Step ${stage} of 4`;
+		$('tp-new').textContent = stage === 4 ? 'New query' : 'Next step';
+		$('tp-plot-text').textContent = [
+			'First pass. Each of the 120 candidates gets a rough score and the range its exact score must fall in.',
+			'The candidate with the best rough score is scored exactly. That score is the bar.',
+			kept === 1 ? 'Only the leader reaches the bar. The other 119 are dropped without an exact score.' : `${kept} ranges reach the bar. The other ${N - kept} are dropped without an exact score.`,
+			leader === winner ? `Second pass. ${kept === 1 ? 'The survivor is' : `The ${kept} survivors are`} scored exactly, and the first-pass leader holds.` : `Second pass. The ${kept} survivors are scored exactly, and a different candidate wins. The first pass had the wrong one in front.`,
+		][stage - 1];
+		$('tp-checked').textContent = stage >= 3 ? String(kept) : '–';
 		const verdict = (id: string, ok: boolean) => {
-			$(id).textContent = ok ? 'Right winner' : 'Wrong winner';
-			$(id).className = ok ? 'good' : 'bad';
+			$(id).textContent = stage < 4 ? '–' : ok ? 'Right winner' : 'Wrong winner';
+			$(id).className = stage < 4 ? '' : ok ? 'good' : 'bad';
 		};
 		verdict('tp-cheap', leader === truth);
 		verdict('tp-two', winner === truth);
@@ -946,8 +974,8 @@ const pageDescription =
 	}
 
 	$('tp-angle').addEventListener('input', drawAngle);
-	$('tp-bits').addEventListener('input', draw);
-	$('tp-new').addEventListener('click', newQuery);
+	const stepPlot = () => { if (stage === 4) newQuery(); else { stage++; draw(); } };
+	$('tp-new').addEventListener('click', stepPlot);
 	$('tp-speed').addEventListener('input', drawSpeed);
 	window.addEventListener('resize', draw);
 	newQuery();
@@ -984,14 +1012,10 @@ const pageDescription =
 		return hold.includes(i) ? 2600 : 1500;
 	};
 	autoplay('race', () => { race(); return FULL_MS + 2600; });
-	const BITS_SEQ = [4, 4, 2, 2, 2, 8, 8];
-	let bitsAt = 0;
 	autoplay('bits', () => {
-		bitsAt = (bitsAt + 1) % BITS_SEQ.length;
-		slide('tp-bits').value = String(BITS_SEQ[bitsAt]);
-		newQuery();
-		return 2400;
-	}, ['tp-bits', 'tp-new']);
+		stepPlot();
+		return readMs($('tp-plot-text').textContent ?? '');
+	}, ['tp-new']);
 	let angleDir = 1;
 	autoplay('angle', () => {
 		const el = slide('tp-angle');

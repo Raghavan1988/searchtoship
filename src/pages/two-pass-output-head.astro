@@ -33,6 +33,12 @@ const sections = [
 	{ id: 'carries', label: 'What carries over' },
 	{ id: 'fineprint', label: 'Setup and fine print' },
 ];
+const ruleRows = [
+	{ name: 'A', rough: 12, lo: 11, hi: 13, exact: 12 },
+	{ name: 'B', rough: 11.5, lo: 10, hi: 13, exact: 12.5 },
+	{ name: 'C', rough: 10, lo: 9, hi: 11 },
+	{ name: 'D', rough: 11, lo: 10, hi: 12, exact: 11.8 },
+];
 const pageDescription =
 	'Multi-pass ranking from search, applied to an LLM output head. The kernel got 3× faster and greedy decoding 5.6% faster. An interactive walkthrough with measurements from vLLM.';
 ---
@@ -173,55 +179,43 @@ const pageDescription =
 				rough score, so it is scored exactly first and comes out at 12. From then on a candidate matters
 				only if its range reaches 12.
 			</p>
-			<div class="tp-scroll">
-				<table>
-					<thead>
-						<tr><th></th><th>Rough</th><th>Range</th><th>Decision</th><th>Exact</th></tr>
-					</thead>
-					<tbody>
-						<tr><td>A</td><td>12</td><td>11–13</td><td>Score first</td><td>12</td></tr>
-						<tr class="tp-hi"><td>B</td><td>11.5</td><td>10–13</td><td>Could win</td><td>12.5</td></tr>
-						<tr><td>C</td><td>10</td><td>9–11</td><td>Skip</td><td>–</td></tr>
-						<tr><td>D</td><td>11</td><td>10–12</td><td>Could tie</td><td>11.8</td></tr>
-					</tbody>
-				</table>
-			</div>
-			<p>
-				C tops out at 11 and is never read. B and D get exact scores, and B wins with 12.5 even though A
-				led the first pass. A head that trusts its 4-bit scores would have answered A.
-			</p>
-			<p>
-				The chart runs the same rule on 120 candidates, one step at a time, and alternates between two
-				kinds of query. With a clear winner, one or two candidates survive the first pass. In a close
-				race about sixteen do, and the first pass often has the wrong one in front. The second pass has
-				more to score and still returns the right winner.
-			</p>
 			<div class="tp-panel">
 				<p class="tp-purpose">
-					What this shows: how many candidates the second pass has to score, and whether the first pass
-					alone would have named the right winner.
+					What this shows: why a candidate can be skipped safely, and why the first-pass leader is not
+					always the winner.
 				</p>
-				<p class="tp-prompt" id="tp-kind"></p>
-				<svg id="tp-plot" role="img" aria-label="Candidate scores with error bars"></svg>
-				<p class="tp-result" aria-live="polite" id="tp-plot-text"></p>
-				<div class="tp-controls">
-					<button id="tp-new" type="button">Next step</button>
-					<span id="tp-plot-count"></span>
-					<button id="tp-auto-bits" class="tp-auto" type="button">Pause</button>
-				</div>
+				<svg id="tp-rule" viewBox="0 0 400 178" role="img" aria-label="Four candidates drawn as score ranges on an axis from 9 to 13">
+					{[9, 10, 11, 12, 13].map((v) => (
+						<g class="rl-tick"><line x1={40 + (v - 9) * 65} x2={40 + (v - 9) * 65} y1="22" y2="170"></line><text x={40 + (v - 9) * 65} y="14" text-anchor="middle">{v}</text></g>
+					))}
+					<g id="tp-rl-bar"><line x1="235" x2="235" y1="22" y2="172"></line></g>
+					{ruleRows.map((r, i) => (
+						<g class="rl-row" id={`tp-rl-${r.name}`} style={`--at:${40 + ((r.exact ?? r.rough) - 9) * 65}px;--y:${46 + i * 36}px;--dx:${((r.exact ?? r.rough) - r.rough) * 65}px`}>
+							<text class="rl-name" x="12" y={51 + i * 36}>{r.name}</text>
+							<path class="rl-range" d={`M${40 + (r.lo - 9) * 65} ${46 + i * 36}H${40 + (r.hi - 9) * 65}M${40 + (r.lo - 9) * 65} ${40 + i * 36}v12M${40 + (r.hi - 9) * 65} ${40 + i * 36}v12`}></path>
+							<circle class="rl-rough" cx={40 + (r.rough - 9) * 65} cy={46 + i * 36} r="5"></circle>
+							{r.exact && <path class="rl-exact" d={`M${40 + (r.exact - 9) * 65} ${38 + i * 36}l8 8l-8 8l-8 -8z`}></path>}
+							<text class="rl-say" x="312" y={50 + i * 36}></text>
+						</g>
+					))}
+				</svg>
 				<div class="tp-legend">
-					<span class="tp-l-out">dropped</span>
-					<span class="tp-l-check">scored exactly</span>
-					<span class="tp-l-win">winner</span>
-					<span class="tp-l-line">exact score of the first-pass leader</span>
+					<span class="tp-l-low">rough score</span>
+					<span class="tp-l-range">range of the exact score</span>
+					<span class="tp-l-exact">exact score</span>
+					<span class="tp-l-line">the bar</span>
 				</div>
-				<div class="tp-stats" aria-live="polite">
-					<div><strong id="tp-checked">–</strong><span>of 120 scored exactly</span></div>
-					<div><strong id="tp-cheap">–</strong><span>first pass alone</span></div>
-					<div><strong id="tp-two">–</strong><span>two passes</span></div>
+				<p class="tp-result" aria-live="polite" id="tp-rule-text"></p>
+				<div class="tp-controls">
+					<button id="tp-rule-next" type="button">Next step</button>
+					<span id="tp-rule-count"></span>
+					<button id="tp-auto-rule" class="tp-auto" type="button">Pause</button>
 				</div>
-				<p class="tp-cap">Runs in the browser on 64-dimensional vectors with a 4-bit first pass, not on model weights.</p>
 			</div>
+			<p>
+				A head that trusts its 4-bit scores would have answered A. On a real token the same rule runs
+				over 151,936 candidates, and about 180 of them survive on average.
+			</p>
 
 			<h2 id="bound">The ranges come from Cauchy–Schwarz</h2>
 			<aside class="tp-note"><b>Reference scorer</b>The guarantee applies to the kernel’s own full scan. A different summation order can break near ties differently.</aside>
@@ -556,15 +550,30 @@ const pageDescription =
 	.tp-controls button:hover { background: var(--ink); color: var(--paper-soft); }
 	.tp-controls .tp-auto { margin-left: auto; min-width: 4.4rem; border-color: #aaa396; color: #454b55; }
 	.tp-controls :focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
-	#tp-plot { display: block; width: 100%; height: 260px; margin: 0.8rem 0 0.4rem; }
-	#tp-plot .plain { stroke: #aaa396; fill: #aaa396; }
-	#tp-plot .out { stroke: #aaa396; fill: #aaa396; opacity: 0.35; }
+	#tp-rule { display: block; width: 100%; max-width: 560px; margin: 0.4rem auto 0.6rem; }
+	#tp-rule text { font-size: 12px; fill: var(--ink); }
+	#tp-rule .rl-tick line { stroke: var(--line); stroke-width: 1; }
+	#tp-rule .rl-tick text { fill: var(--muted); }
+	#tp-rule .rl-name { font-size: 15px; font-weight: 700; }
+	#tp-rule .rl-range { fill: none; stroke: var(--orange); stroke-width: 3; stroke-linecap: round; transform-origin: var(--at) var(--y); transition: transform 0.6s, opacity 0.6s, stroke 0.4s; }
+	#tp-rule .rl-rough { fill: var(--ink); transition: transform 0.6s, opacity 0.4s 0.3s, fill 0.4s; }
+	#tp-rule .rl-exact { fill: #c76632; opacity: 0; transition: opacity 0.4s 0.4s, fill 0.3s; }
+	#tp-rule .rl-say { font-size: 11.5px; fill: #5d6470; }
+	#tp-rule .exact .rl-range { transform: scaleX(0); opacity: 0; }
+	#tp-rule .exact .rl-rough { transform: translateX(var(--dx)); opacity: 0; }
+	#tp-rule .exact .rl-exact { opacity: 1; }
+	#tp-rule .win .rl-exact { fill: #047857; }
+	#tp-rule .win .rl-say, #tp-rule .win .rl-name { fill: #047857; font-weight: 700; }
+	#tp-rule .out .rl-range { stroke: #aaa396; opacity: 0.45; }
+	#tp-rule .out .rl-rough { fill: #aaa396; }
+	#tp-rule .out .rl-name, #tp-rule .out .rl-say { fill: #aaa396; }
+	#tp-rl-bar line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: 0; transition: opacity 0.4s 0.3s; }
+	#tp-rl-bar.on line { opacity: 1; }
+	.tp-legend .tp-l-range::before { width: 18px; height: 3px; border-radius: 2px; background: var(--orange); vertical-align: 3px; }
+	.tp-legend .tp-l-exact::before { border-radius: 0; background: #c76632; transform: rotate(45deg) scale(0.85); }
 	.tp .tp-purpose { margin: 0 0 0.6rem; font-size: 0.9rem; color: #5d6470; }
-	#tp-plot ~ .tp-legend { margin-top: 0.9rem; }
-	.tp #tp-plot-text { min-height: 5em; font-size: 0.95rem; line-height: 1.5; }
-	#tp-plot .check { stroke: var(--orange); fill: var(--orange); }
-	#tp-plot .win { stroke: #047857; fill: #047857; }
-	#tp-plot .floor { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 5; }
+	.tp #tp-rule-text { min-height: 4.8em; font-size: 0.95rem; line-height: 1.5; }
+	@media (prefers-reduced-motion: reduce) { #tp-rule * { transition: none !important; } }
 	.tp-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.82rem; color: var(--muted); }
 	.tp-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.35rem; }
 	.tp-l-out::before { background: #aaa396; }
@@ -715,101 +724,7 @@ const pageDescription =
 		if (a.hash === '#fineprint') ($('fineprint') as HTMLDetailsElement).open = true;
 		if (!wide.matches) toc.open = false;
 	}));
-	const N = 120, D = 64, G = 16;
-	type Vec = number[];
-	let query: Vec = [];
-	let weights: Vec[] = [];
-	let close = true, stage = 1;
-
-	const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
-	const dot = (a: Vec, b: Vec) => a.reduce((s, v, i) => s + v * b[i], 0);
-	const unit = (a: Vec) => { const n = Math.sqrt(dot(a, a)); return a.map((v) => v / n); };
-	const argmax = (a: Vec) => a.indexOf(Math.max(...a));
-
-	function newQuery() {
-		query = unit(Array.from({ length: D }, gauss));
-		// Some candidates are built to score a set amount against the query; the rest are random.
-		// A clear query has one standing apart. A close race has sixteen within a hair of each other.
-		close = !close;
-		const related = close ? Array.from({ length: 16 }, (_, i) => 0.6 - i * 0.004) : [0.62, 0.56, 0.5, 0.44, 0.38];
-		weights = Array.from({ length: N }, (_, i) => {
-			const noise = Array.from({ length: D }, gauss);
-			const c = related[i];
-			if (c === undefined) return unit(noise);
-			const along = dot(noise, query);
-			const side = unit(noise.map((v, d) => v - along * query[d]));
-			return side.map((v, d) => c * query[d] + Math.sqrt(1 - c * c) * v);
-		});
-		// Shuffle so that position says nothing about the score.
-		for (let i = N - 1; i > 0; i--) {
-			const j = Math.floor(Math.random() * (i + 1));
-			[weights[i], weights[j]] = [weights[j], weights[i]];
-		}
-		stage = 1;
-		draw();
-	}
-
-	// Low-bit score and its group-wise Cauchy–Schwarz radius.
-	function firstPass(w: Vec, bits: number) {
-		const levels = 2 ** (bits - 1) - 1;
-		let score = 0, radius = 0;
-		for (let g = 0; g < D; g += G) {
-			const x = query.slice(g, g + G), v = w.slice(g, g + G);
-			const scale = Math.max(...v.map(Math.abs)) / levels;
-			const low = v.map((a) => Math.round(a / scale) * scale);
-			const lost = v.map((a, i) => a - low[i]);
-			score += dot(x, low);
-			radius += Math.sqrt(dot(x, x) * dot(lost, lost));
-		}
-		return { score, radius: radius + 1e-12 };
-	}
-
-	function draw() {
-		const cheap = weights.map((w) => firstPass(w, 4));
-		const exact = weights.map((w) => dot(query, w));
-		const leader = argmax(cheap.map((c) => c.score));
-		const floor = exact[leader];
-		const keep = cheap.map((c) => c.score + c.radius >= floor);
-		const winner = argmax(exact.map((s, i) => (keep[i] ? s : -Infinity)));
-		const truth = argmax(exact);
-
-		const lo = Math.min(...cheap.map((c) => c.score - c.radius)) - 0.03;
-		const hi = Math.max(...cheap.map((c) => c.score + c.radius)) + 0.03;
-		const W = $('tp-plot').clientWidth, H = 260;
-		$('tp-plot').setAttribute('viewBox', `0 0 ${W} ${H}`);
-		const y = (s: number) => H - 5 - ((s - lo) / (hi - lo)) * (H - 10);
-		let marks = '';
-		cheap.forEach((c, i) => {
-			const x = 8 + (i * (W - 16)) / (N - 1);
-			// Step 1: every rough score. 2: the leader and its bar. 3: what survives. 4: exact scores and the winner.
-			const on = stage >= 3 ? keep[i] : stage === 2 && i === leader;
-			const won = stage === 4 && i === winner;
-			const cls = won ? 'win' : on ? 'check' : stage >= 3 ? 'out' : 'plain';
-			const r = won ? 6 : on ? 4 : 2.2;
-			const width = won ? 3 : on ? 2 : 1;
-			const dotAt = stage === 4 && keep[i] ? exact[i] : c.score;
-			marks += `<g class="${cls}"><line x1="${x}" x2="${x}" y1="${y(c.score - c.radius)}" y2="${y(c.score + c.radius)}" stroke-width="${width}"/><circle cx="${x}" cy="${y(dotAt)}" r="${r}"/></g>`;
-		});
-		$('tp-plot').innerHTML = marks + (stage >= 2 ? `<line class="floor" x1="0" x2="${W}" y1="${y(floor)}" y2="${y(floor)}"/>` : '');
-
-		const kept = keep.filter(Boolean).length;
-		$('tp-kind').textContent = close ? 'Query: a close race' : 'Query: a clear winner';
-		$('tp-plot-count').textContent = `Step ${stage} of 4`;
-		$('tp-new').textContent = stage === 4 ? 'New query' : 'Next step';
-		$('tp-plot-text').textContent = [
-			'First pass. Each of the 120 candidates gets a rough score and the range its exact score must fall in.',
-			'The candidate with the best rough score is scored exactly. That score is the bar.',
-			kept === 1 ? 'Only the leader reaches the bar. The other 119 are dropped without an exact score.' : `${kept} ranges reach the bar. The other ${N - kept} are dropped without an exact score.`,
-			leader === winner ? `Second pass. ${kept === 1 ? 'The survivor is' : `The ${kept} survivors are`} scored exactly, and the first-pass leader holds.` : `Second pass. The ${kept} survivors are scored exactly, and a different candidate wins. The first pass had the wrong one in front.`,
-		][stage - 1];
-		$('tp-checked').textContent = stage >= 3 ? String(kept) : '–';
-		const verdict = (id: string, ok: boolean) => {
-			$(id).textContent = stage < 4 ? '–' : ok ? 'Right winner' : 'Wrong winner';
-			$(id).className = stage < 4 ? '' : ok ? 'good' : 'bad';
-		};
-		verdict('tp-cheap', leader === truth);
-		verdict('tp-two', winner === truth);
-	}
+	const argmax = (a: number[]) => a.indexOf(Math.max(...a));
 
 		// Full scan against two passes, row by row. Bars start filled, so the panel reads without JavaScript.
 	const bars = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
@@ -846,6 +761,29 @@ const pageDescription =
 		tick();
 	}
 	$('tp-r-win').classList.add('win');
+
+	// The rule on four candidates: rough scores, the bar, the cut, the winner.
+	const RULE_TEXT = [
+		'First pass. Each candidate gets a rough score, the dot, and a range its exact score must fall in.',
+		'A has the best rough score, so it is scored exactly first: 12. That is the bar.',
+		'C tops out at 11, below the bar, so it is dropped without being read. B could beat 12 and D could tie it.',
+		'B and D are scored exactly. B wins with 12.5, though A led the first pass.',
+	];
+	const RULE_SAY = [['', '', '', ''], ['12.0', '', '', ''], ['12.0', 'could win', 'dropped', 'could tie'], ['12.0', '12.5 wins', 'never read', '11.8']];
+	let ruleStep = 1;
+	function drawRule() {
+		'ABCD'.split('').forEach((name, i) => {
+			const row = $(`tp-rl-${name}`);
+			const exact = ruleStep >= 2 && name === 'A' || ruleStep === 4 && name !== 'C';
+			row.setAttribute('class', `rl-row${exact ? ' exact' : ''}${ruleStep >= 3 && name === 'C' ? ' out' : ''}${ruleStep === 4 && name === 'B' ? ' win' : ''}`);
+			row.querySelector('.rl-say')!.textContent = RULE_SAY[ruleStep - 1][i];
+		});
+		$('tp-rl-bar').setAttribute('class', ruleStep >= 2 ? 'on' : '');
+		$('tp-rule-text').textContent = RULE_TEXT[ruleStep - 1];
+		$('tp-rule-count').textContent = `Step ${ruleStep} of 4`;
+		$('tp-rule-next').textContent = ruleStep === 4 ? 'Start again' : 'Next step';
+	}
+	$('tp-rule-next').addEventListener('click', () => { ruleStep = (ruleStep % 4) + 1; drawRule(); });
 
 	// One round of speculative decoding, step by step.
 	const DRAFT = ['four', '.', 'So'];
@@ -974,11 +912,8 @@ const pageDescription =
 	}
 
 	$('tp-angle').addEventListener('input', drawAngle);
-	const stepPlot = () => { if (stage === 4) newQuery(); else { stage++; draw(); } };
-	$('tp-new').addEventListener('click', stepPlot);
 	$('tp-speed').addEventListener('input', drawSpeed);
-	window.addEventListener('resize', draw);
-	newQuery();
+	drawRule();
 	drawAngle();
 	drawSpeed();
 
@@ -1012,10 +947,7 @@ const pageDescription =
 		return hold.includes(i) ? 2600 : 1500;
 	};
 	autoplay('race', () => { race(); return FULL_MS + 2600; });
-	autoplay('bits', () => {
-		stepPlot();
-		return readMs($('tp-plot-text').textContent ?? '');
-	}, ['tp-new']);
+	autoplay('rule', () => { ruleStep = (ruleStep % 4) + 1; drawRule(); return readMs(RULE_TEXT[ruleStep - 1]); }, ['tp-rule-next']);
 	let angleDir = 1;
 	autoplay('angle', () => {
 		const el = slide('tp-angle');

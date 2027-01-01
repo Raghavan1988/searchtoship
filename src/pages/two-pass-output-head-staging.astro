@@ -1,4 +1,5 @@
 ---
+import CandidateWalkthrough from '../components/CandidateWalkthrough.astro';
 import BaseHead from '../components/BaseHead.astro';
 import '@fontsource-variable/source-serif-4';
 import { SITE_TITLE } from '../consts';
@@ -204,33 +205,37 @@ const pageDescription =
 				C tops out at 11 and is never read. B and D get exact scores, and B wins with 12.5 even though A
 				led the first pass. A head that trusts its 4-bit scores would have answered A.
 			</p>
-			<p>
-				The chart runs the same rule on 120 random candidates. At 4 bits, two or three of them need an
-				exact score. Drag it down to 2 bits and press New query a few times: the ranges get so wide that
-				forty-odd need one, and the first pass alone names the wrong winner about half the time. The second
-				pass still gets it right.
-			</p>
-			<div class="tp-panel" data-label="Candidate scores">
-				<div class="tp-controls">
-					<label for="tp-bits">First pass: <strong id="tp-bits-out">4 bits</strong></label>
-					<input id="tp-bits" type="range" min="2" max="8" value="4" step="1" />
-					<button id="tp-new" type="button">New query</button>
-					<button id="tp-auto-bits" class="tp-auto" type="button">Pause</button>
+			<CandidateWalkthrough />
+			<details>
+				<summary>Explore 120 candidates at different bit widths</summary>
+				<p>
+					The chart runs the same rule on 120 random candidates. At 4 bits, two or three of them need an
+					exact score. Drag it down to 2 bits and press New query a few times: the ranges get so wide that
+					forty-odd need one, and the first pass alone names the wrong winner about half the time. The second
+					pass still gets it right.
+				</p>
+				<div class="tp-panel" data-label="Candidate scores">
+					<div class="tp-controls">
+						<label for="tp-bits">First pass: <strong id="tp-bits-out">4 bits</strong></label>
+						<input id="tp-bits" type="range" min="2" max="8" value="4" step="1" />
+						<button id="tp-new" type="button">New query</button>
+						<button id="tp-auto-bits" class="tp-auto" type="button">Pause</button>
+					</div>
+					<svg id="tp-plot" role="img" aria-label="Candidate scores with error bars"></svg>
+					<div class="tp-legend">
+						<span class="tp-l-out">skipped</span>
+						<span class="tp-l-check">scored exactly</span>
+						<span class="tp-l-win">winner</span>
+						<span class="tp-l-line">exact score of the first-pass leader</span>
+					</div>
+					<div class="tp-stats" aria-live="polite">
+						<div><strong id="tp-checked">–</strong><span>of 120 scored exactly</span></div>
+						<div><strong id="tp-cheap">–</strong><span>first pass alone</span></div>
+						<div><strong id="tp-two">–</strong><span>two passes</span></div>
+					</div>
+					<p class="tp-cap">Runs in the browser on random 64-dimensional vectors, not on model weights.</p>
 				</div>
-				<svg id="tp-plot" role="img" aria-label="Candidate scores with error bars"></svg>
-				<div class="tp-legend">
-					<span class="tp-l-out">skipped</span>
-					<span class="tp-l-check">scored exactly</span>
-					<span class="tp-l-win">winner</span>
-					<span class="tp-l-line">exact score of the first-pass leader</span>
-				</div>
-				<div class="tp-stats" aria-live="polite">
-					<div><strong id="tp-checked">–</strong><span>of 120 scored exactly</span></div>
-					<div><strong id="tp-cheap">–</strong><span>first pass alone</span></div>
-					<div><strong id="tp-two">–</strong><span>two passes</span></div>
-				</div>
-				<p class="tp-cap">Runs in the browser on random 64-dimensional vectors, not on model weights.</p>
-			</div>
+			</details>
 
 			<aside class="note"><b>Reference scorer</b>The guarantee applies to the kernel’s own full scan. A different summation order can break near ties differently.</aside>
 			<h2 id="bound">The ranges come from Cauchy–Schwarz</h2>
@@ -718,6 +723,7 @@ const pageDescription =
 		const lo = Math.min(...cheap.map((c) => c.score - c.radius)) - 0.03;
 		const hi = Math.max(...cheap.map((c) => c.score + c.radius)) + 0.03;
 		const W = $('tp-plot').clientWidth, H = 260;
+		if (!W) return;
 		$('tp-plot').setAttribute('viewBox', `0 0 ${W} ${H}`);
 		const y = (s: number) => H - 5 - ((s - lo) / (hi - lo)) * (H - 10);
 		let marks = '';
@@ -907,6 +913,7 @@ const pageDescription =
 	$('tp-new').addEventListener('click', newQuery);
 	$('tp-speed').addEventListener('input', drawSpeed);
 	window.addEventListener('resize', draw);
+	$('tp-plot').closest('details')!.addEventListener('toggle', draw);
 	newQuery();
 	drawAngle();
 	drawSpeed();

@@ -1,0 +1,224 @@
+---
+const names = ['Paris','Lyon','London','France','the','city','Berlin','located'];
+---
+<section class="tp-panel walk" data-label="Finding the winner" aria-label="Token leaderboard">
+	<div class="prompt">“<span id="walk-prompt">The capital of France is</span> …”</div>
+	<div class="story" aria-live="off">
+		<strong id="walk-title"></strong>
+		<div id="walk-copy"></div>
+	</div>
+	<div class="key"><span>Rough score</span><span>Maximum possible score</span><span>Exact score</span></div>
+	<div class="plot">
+		<div class="guide" hidden><b></b></div>
+		{names.map(name => (
+			<div class="candidate">
+				<b>{name}</b>
+				<div class="track"><div class="interval"></div><div class="bar"></div></div>
+				<div class="value"><strong></strong><small></small></div>
+			</div>
+		))}
+	</div>
+	<div class="tp-controls">
+		<button type="button" id="walk-play">Pause</button>
+		<button type="button" id="walk-next">Next step</button>
+		<button type="button" id="walk-prompt-next">Switch prompt</button>
+		<button type="button" id="walk-random">Randomize</button>
+		<button type="button" id="walk-reset">Reset</button>
+	</div>
+	<p class="tp-cap">Illustrative scores for eight words. The solid bar ends at the rough score. The pale tip extends to the highest possible score.</p>
+	<details class="editor">
+		<summary>Try your own scores</summary>
+		<form>
+			<div class="fields">
+				<span></span><span>Rough</span><span>± Error limit</span><span>Exact</span>
+				{names.map(name => <>
+					<b>{name}</b>
+					{['Rough score','Error limit','Exact score'].map((title,i) =>
+						<input type="number" aria-label={name+' '+title} min="0" max="100" step="0.1" required />)}
+				</>)}
+			</div>
+			<p class="tp-cap">Enter 0–100 with at most one decimal place. The exact score must be within the error limit of the rough score. The first word in the input list wins exact ties.</p>
+			<div class="tp-controls"><button>Run example</button><span role="alert"></span></div>
+		</form>
+	</details>
+</section>
+
+<style>
+	.prompt { font: 540 1.5rem/1.25 var(--serif); margin-bottom: .9rem; }
+	.story { min-height: 5.6rem; font-size: 1rem; line-height: 1.5; }
+	.story strong { display: block; font: 600 1.3rem/1.25 var(--serif); margin-bottom: .45rem; }
+	.key { display: flex; flex-wrap: wrap; gap: .25rem 1rem; color: var(--muted); font-size: .85rem; }
+		.key span::before { content: ""; display: inline-block; background: var(--orange); width: 1rem; height: .6rem; margin-right: .35rem; }
+	.key span:nth-child(2)::before { background: #f4c6a6; }
+	.key span:last-child::before { background: var(--accent-dark); }
+	.plot { position: relative; padding-top: 1.6rem; margin: .5rem 0; --start: 5rem; --end: 8.5rem; }
+	.guide { position: absolute; left: var(--start); right: var(--end); top: 1.6rem; bottom: 0; z-index: 1; }
+	.guide::before { content:''; position: absolute; left: var(--cut); height: 100%; border-left: 1px dashed var(--accent-dark); }
+	.guide b { position: absolute; bottom: 100%; left: var(--cut); transform: translateX(-50%); white-space: nowrap; color: var(--accent-dark); font: .82rem/1.8 var(--mono); }
+	.candidate { display: grid; align-items: center; grid-template-columns: var(--start) 1fr var(--end); min-height: 2.35rem; font-size: .96rem; }
+	.track { position: relative; height: .85rem; }
+	.interval, .bar { position: absolute; inset: 0 auto 0 0; background: #f4c6a6; }
+	.bar { background: var(--orange); }
+	.exact .bar { background: var(--accent-dark); }
+	.skip { color: var(--muted); }
+	.skip b { text-decoration: line-through; }
+	.skip .interval { background: #e7e5df; }
+	.skip .bar { background: #c5c3bb; }
+	.winner { font-weight: bold; background: #087f730d; }
+	.value { text-align: right; line-height: 1.2; }
+	.value strong { font: 600 .96rem var(--mono); }
+	.value small { display: inline-block; min-width: 4.6rem; font-size: .82rem; }
+	.walk .tp-controls { margin-top: 1.3rem; gap: .5rem; }
+	.walk .tp-controls button { padding: .45rem .65rem; }
+	#walk-play { min-width: 4rem; background: var(--accent-dark); border-color: var(--accent-dark); color: white; }
+	.editor { margin-top: 1rem; color: var(--muted); }
+	.fields { display: grid; grid-template-columns: 4rem repeat(3,1fr); align-items: center; gap: .5rem; margin-top: 1rem; }
+	input { min-width: 0; width: 100%; font: 1rem var(--mono); padding: .35rem; }
+	[role=alert] { color: #a33215; }
+	@media (prefers-reduced-motion: no-preference) {
+		.interval, .bar { transition: width .55s ease, background-color .4s; }
+	}
+	@media (max-width: 500px) {
+		.story { min-height: 8.4rem; }
+		.plot { --start: 3.6rem; --end: 4.6rem; }
+		.key { font-size: .76rem; column-gap: .5rem; }
+		.walk .tp-controls button { font-size: .82rem; padding: .45rem .4rem; }
+		.value small { display: block; font-size: .73rem; }
+		.candidate, .fields { font-size: .81rem; }
+		.value strong { font-size: .82rem; }
+		.prompt { font-size: 1.16rem; }
+	}
+</style>
+
+<script>
+	// Store tenths as integers so equality at the cutoff is exact.
+	const prompts = [
+		{ text: 'The capital of France is', words: ['Paris','Lyon','London','France','the','city','Berlin','located'],
+			scores: [[120,10,118],[107,14,110],[92,12,96],[82,13,76],[67,11,62],[55,10,50],[46,8,49],[32,10,27]] },
+		{ text: 'The weather today is', words: ['sunny','nice','warm','cold','clear','rainy','windy','dry'],
+			scores: [[120,10,115],[114,12,119],[110,14,123],[105,10,108],[90,11,93],[80,9,77],[59,12,54],[41,10,47]] },
+	];
+	let promptIndex = 0, cycle = true;
+	const panel = document.querySelector<HTMLElement>('.walk')!;
+	const get = (selector: string) => panel.querySelector<HTMLElement>(selector)!;
+	const rows = [...panel.querySelectorAll<HTMLElement>('.candidate')];
+	const inputs = [...panel.querySelectorAll('input')];
+	const editor = panel.querySelector('details')!;
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+	const label = (i: number) => prompts[promptIndex].words[i];
+	const fmt = (n: number) => String(n/10);
+	let scores = prompts[0].scores, step = 0, playing = !reduced.matches, visible = false, timer = 0;
+
+	function drawWalk() {
+		const best = (column: number) => scores.reduce((a,row,i) => row[column] > scores[a][column] ? i : a, 0);
+		const leader = best(0), winner = best(2), cutoff = scores[leader][2];
+		const scale = Math.max(1,...scores.map(([r,e]) => r+e));
+		const pos = (n: number) => n*100/scale+'%';
+		const order = scores.map((_,i)=>i).sort((a,b)=>scores[b][0]-scores[a][0]);
+		get('#walk-prompt').textContent = prompts[promptIndex].text;
+		const guide = get('.guide');
+		guide.hidden = step===0;
+		guide.style.setProperty('--cut',pos(cutoff));
+		get('.guide b').textContent = 'Cutoff '+fmt(cutoff);
+		let skipped = 0;
+		rows.forEach((row,rank) => {
+			const i = order[rank];
+			row.querySelector('b')!.textContent = label(i);
+			const [rough,error,exact] = scores[i];
+			const skip = rough+error < cutoff;
+			if (skip) skipped++;
+			const known = i===leader ? step>=1 : step===3 && !skip;
+			const shown = known ? exact : rough;
+			const status = step===3 && i===winner ? 'Winner' :
+				known ? (step===3 ? 'Exact' : 'Leader') :
+				step<2 ? (i===leader ? 'First' : 'Rough') :
+				skip ? 'Skip' : rough+error===cutoff ? 'Could tie' : 'Could win';
+			row.classList.toggle('skip',step>=2 && skip);
+			row.classList.toggle('exact',known);
+			row.classList.toggle('winner',step===3 && i===winner);
+			const interval = row.querySelector<HTMLElement>('.interval')!;
+			interval.style.width = pos(known ? exact : rough+error);
+			row.querySelector<HTMLElement>('.bar')!.style.width = pos(shown);
+			row.querySelector('strong')!.textContent = fmt(shown);
+			row.querySelector('small')!.textContent = status;
+			row.setAttribute('role','group');
+			row.setAttribute('aria-label',label(i)+', rough '+fmt(rough)+', range '+fmt(rough-error)+' to '+fmt(rough+error)+', '+status+(known?' '+fmt(exact):''));
+		});
+		const first = label(leader);
+		const skipText = skipped ? 'Skip '+skipped+' of 8. The pale tips fall short of '+fmt(cutoff)+'.' : 'Every bar reaches '+fmt(cutoff)+'. No one can be skipped.';
+		const tied = scores.filter(row=>row[2]===scores[winner][2]).length>1;
+		const titles = ['Compare rough scores','Score '+first+' exactly','Skip words below the cutoff',label(winner)+' wins with '+fmt(scores[winner][2])];
+		const copy = [
+			first+' leads at '+fmt(scores[leader][0])+'. The pale tip shows how high each word could score.',
+			'The teal bar shows the exact score for '+first+'. It sets the cutoff at '+fmt(cutoff)+'.',
+			skipText+' Keep any word that can tie.',
+			(tied ? 'Input order breaks the tie.' : winner===leader ? first+' keeps the lead.' : label(winner)+' overtakes '+first+'.')+' We scored '+(scores.length-skipped)+' of 8 words exactly.'
+		];
+		get('#walk-title').textContent = (step+1)+' / 4  ·  '+titles[step];
+		get('#walk-copy').textContent = copy[step];
+	}
+	function schedule() {
+		clearTimeout(timer);
+		get('#walk-play').textContent = playing ? 'Pause' : 'Play';
+		get('.story').setAttribute('aria-live', playing ? 'off' : 'polite');
+		if (playing && visible && !document.hidden) timer = window.setTimeout(advance,step===3 ? 5400 : 4200);
+	}
+	function advance() {
+		if (step===3 && cycle) { switchPrompt(); return; }
+		step = (step+1)%4; drawWalk();
+		schedule();
+	}
+	function switchPrompt(index = 1-promptIndex) {
+		promptIndex = index;
+		cycle = true;
+		restart(prompts[promptIndex].scores);
+	}
+	function restart(next: number[][]) {
+		scores = next;
+		step = 0;
+		panel.querySelectorAll('.fields b').forEach((b,i)=>b.textContent=label(i));
+		inputs.forEach((input,i)=>{
+			const index = Math.floor(i/3);
+			input.value=fmt(next[index][i%3]);
+			input.setAttribute('aria-label',label(index)+' '+['rough score','error limit','exact score'][i%3]);
+		});
+		get('[role=alert]').textContent = '';
+		editor.open = false;
+		drawWalk();
+		schedule();
+	}
+	get('#walk-play').onclick = () => { playing = !playing; schedule(); };
+	get('#walk-next').onclick = () => { playing = false; advance(); };
+	get('#walk-prompt-next').onclick = () => switchPrompt();
+	get('#walk-reset').onclick = () => switchPrompt(0);
+	get('#walk-random').onclick = () => {
+		cycle = false;
+		const pick = (n:number) => Math.floor(Math.random()*n);
+		restart(rows.map(()=>{
+			const rough = 90+pick(8)*5, error = 5+pick(3)*5;
+			return [rough,error,rough+pick(2*error+1)-error];
+		}));
+	};
+	editor.ontoggle = () => { if(editor.open) { playing=false; schedule(); } };
+	panel.querySelector('form')!.onsubmit = event => {
+		event.preventDefault();
+		const values = inputs.map(input=>Math.round(input.valueAsNumber*10));
+		const next = rows.map((_,i)=>values.slice(3*i,3*i+3));
+		const invalid = next.findIndex(([r,e,x])=>Math.abs(x-r)>e);
+		if(invalid>=0) {
+			const [r,e] = next[invalid];
+			get('[role=alert]').textContent = 'Enter an exact score between '+fmt(r-e)+' and '+fmt(r+e)+' for '+label(invalid)+'.';
+			inputs[3*invalid+2].focus();
+			return;
+		}
+		cycle = false;
+		playing = !reduced.matches;
+		restart(next);
+	};
+	document.addEventListener('visibilitychange',schedule);
+	new IntersectionObserver(([entry])=>{
+		visible = entry.intersectionRatio>=.45;
+		schedule();
+	},{threshold:.45}).observe(panel);
+	restart(scores);
+</script>

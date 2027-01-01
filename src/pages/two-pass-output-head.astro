@@ -108,7 +108,7 @@ const pageDescription =
 					<span class="tp-l-check">full-precision read</span>
 				</div>
 				<div class="tp-controls tp-r-play">
-					<button id="tp-r-go" type="button">Play again</button>
+					<button id="tp-auto-race" class="tp-auto" type="button">Pause</button>
 				</div>
 				<p class="tp-cap">
 					Ten made-up rows stand in for 151,936. The times and megabytes are measured on Qwen3-4B at batch 1.
@@ -158,6 +158,7 @@ const pageDescription =
 					<label for="tp-bits">First pass: <strong id="tp-bits-out">4 bits</strong></label>
 					<input id="tp-bits" type="range" min="2" max="8" value="4" step="1" />
 					<button id="tp-new" type="button">New query</button>
+					<button id="tp-auto-bits" class="tp-auto" type="button">Pause</button>
 				</div>
 				<svg id="tp-plot" role="img" aria-label="Candidate scores with error bars"></svg>
 				<div class="tp-legend">
@@ -188,6 +189,7 @@ const pageDescription =
 				<div class="tp-controls">
 					<label for="tp-angle">Angle θ: <strong id="tp-angle-out">60°</strong></label>
 					<input id="tp-angle" type="range" min="0" max="180" value="60" step="1" />
+					<button id="tp-auto-angle" class="tp-auto" type="button">Pause</button>
 				</div>
 				<svg id="tp-cs" viewBox="0 0 340 215" role="img" aria-label="Two arrows, and the exact score inside its possible range">
 					<g class="cs-x"><line x1="170" y1="115" x2="290" y2="115"></line><path d="M302 115l-13-6v12z"></path><text x="306" y="120">x</text></g>
@@ -214,57 +216,6 @@ const pageDescription =
 				180 of the 151,936 tokens on average.
 			</p>
 
-			<h2>Inside the kernel: blocks of 16</h2>
-			<p>
-				The kernel does not decide token by token. It splits the vocabulary into 9,496 blocks of 16
-				neighbouring tokens, and keeps or skips a whole block at a time.
-			</p>
-			<p>
-				The first pass scores every token with the 4-bit weights, but stores only one number per block:
-				the highest score any token in it could reach. That is 9,496 numbers per query. The scores
-				themselves are thrown away.
-			</p>
-			<div class="tp-panel">
-				<div class="tp-blk" id="tp-blk"></div>
-				<p class="tp-result" aria-live="polite" id="tp-blk-text"></p>
-				<div class="tp-controls">
-					<button id="tp-blk-next" type="button">Next step</button>
-					<span id="tp-blk-count"></span>
-				</div>
-				<p class="tp-cap">Made-up numbers: 20 tokens in 5 blocks of 4. The real kernel has 151,936 tokens in blocks of 16.</p>
-			</div>
-			<p>
-				Nothing is copied or rearranged for the second pass. The full-precision weights stay where the
-				model put them: one row of 2,560 numbers per token, in token order. Block 7 is tokens 112 to 127,
-				so its 16 rows start at row 112 and run on without a gap.
-			</p>
-			<div class="tp-mem" aria-hidden="true">
-				<i>…</i><i>block 6</i><i class="on">block 7</i><i>block 8</i><i>…</i>
-			</div>
-			<p class="tp-cap">The full-precision weights in token order. Block 7 is rows 112 to 127, one stretch of 80 KB.</p>
-			<p>
-				The kernel works out that address from the block number and reads the stretch in place. There
-				is no list of survivors and no smaller matrix to build. On average it reads 11 blocks, which is
-				0.9 MB against 778 MB for a full scan. Those 11 blocks hold 176 tokens, which is the figure of
-				about 180 quoted earlier.
-			</p>
-			<p>Blocks exist for the GPU's sake. Three things get cheaper:</p>
-			<ul>
-				<li>
-					Reads. Sixteen neighbouring rows are one straight run of memory. Single surviving tokens would
-					be scattered one-row reads.
-				</li>
-				<li>
-					Shapes. Every piece of the kernel handles the same number of blocks. A list of surviving tokens
-					has a different length for every query and would have to be packed first.
-				</li>
-				<li>Decisions. There are 9,496 keep-or-skip checks per query instead of 151,936.</li>
-			</ul>
-			<p>
-				The price is scoring tokens that were already ruled out. In the example, three tokens needed a
-				real score and twelve got one. Sixteen was a design choice. Other block sizes were not benchmarked.
-			</p>
-
 			<h2>3× in the kernel, 5.6% in the server</h2>
 			<p>
 				On hidden states captured from Qwen3-4B, at batch 8, the two-pass head takes 0.48 ms where the
@@ -283,6 +234,7 @@ const pageDescription =
 				<div class="tp-controls">
 					<label for="tp-speed">Head speed-up: <strong id="tp-speed-out">3×</strong></label>
 					<input id="tp-speed" type="range" min="0" max="7" value="3" step="1" />
+					<button id="tp-auto-speed" class="tp-auto" type="button">Pause</button>
 				</div>
 				<div class="tp-bar" aria-hidden="true">
 					<div class="tp-rest">rest of the model · 15.6 ms</div>
@@ -320,6 +272,7 @@ const pageDescription =
 				<div class="tp-controls">
 					<button id="tp-sp-next" type="button">Next step</button>
 					<span>Head calls: <strong id="tp-sp-count">0</strong></span>
+					<button id="tp-auto-spec" class="tp-auto" type="button">Pause</button>
 				</div>
 			</div>
 			<p>Either head can be swapped for the two-pass one. Time saved per output token:</p>
@@ -345,6 +298,7 @@ const pageDescription =
 				<div class="tp-controls">
 					<label for="tp-batch">Batch: <strong id="tp-batch-out">1 row</strong></label>
 					<input id="tp-batch" type="range" min="0" max="10" value="0" step="1" />
+					<button id="tp-auto-batch" class="tp-auto" type="button">Pause</button>
 				</div>
 				<p class="tp-sub">4-bit copies read: <strong id="tp-b-reads"></strong></p>
 				<div class="tp-copies" id="tp-copies" aria-hidden="true"></div>
@@ -370,6 +324,58 @@ const pageDescription =
 				The weakness is in this kernel, not in 4-bit weights. On the same GPU, vLLM's plain INT4 head
 				takes 1.09 ms at batch 64, where the stock head and two passes both take 2.08 ms. A first pass
 				that reads its copy once for the whole batch would fix it. It has not been written.
+			</p>
+
+			<h2>Inside the kernel: blocks of 16</h2>
+			<p>
+				The kernel does not decide token by token. It splits the vocabulary into 9,496 blocks of 16
+				neighbouring tokens, and keeps or skips a whole block at a time.
+			</p>
+			<p>
+				The first pass scores every token with the 4-bit weights, but stores only one number per block:
+				the highest score any token in it could reach. That is 9,496 numbers per query. The scores
+				themselves are thrown away.
+			</p>
+			<div class="tp-panel">
+				<div class="tp-blk" id="tp-blk"></div>
+				<p class="tp-result" aria-live="polite" id="tp-blk-text"></p>
+				<div class="tp-controls">
+					<button id="tp-blk-next" type="button">Next step</button>
+					<span id="tp-blk-count"></span>
+					<button id="tp-auto-blk" class="tp-auto" type="button">Pause</button>
+				</div>
+				<p class="tp-cap">Made-up numbers: 20 tokens in 5 blocks of 4. The real kernel has 151,936 tokens in blocks of 16.</p>
+			</div>
+			<p>
+				Nothing is copied or rearranged for the second pass. The full-precision weights stay where the
+				model put them: one row of 2,560 numbers per token, in token order. Block 7 is tokens 112 to 127,
+				so its 16 rows start at row 112 and run on without a gap.
+			</p>
+			<div class="tp-mem" aria-hidden="true">
+				<i>…</i><i>block 6</i><i class="on">block 7</i><i>block 8</i><i>…</i>
+			</div>
+			<p class="tp-cap">The full-precision weights in token order. Block 7 is rows 112 to 127, one stretch of 80 KB.</p>
+			<p>
+				The kernel works out that address from the block number and reads the stretch in place. There
+				is no list of survivors and no smaller matrix to build. On average it reads 11 blocks, which is
+				0.9 MB against 778 MB for a full scan. Those 11 blocks hold 176 tokens, which is the figure of
+				about 180 quoted earlier.
+			</p>
+			<p>Blocks exist for the GPU's sake. Three things get cheaper:</p>
+			<ul>
+				<li>
+					Reads. Sixteen neighbouring rows are one straight run of memory. Single surviving tokens would
+					be scattered one-row reads.
+				</li>
+				<li>
+					Shapes. Every piece of the kernel handles the same number of blocks. A list of surviving tokens
+					has a different length for every query and would have to be packed first.
+				</li>
+				<li>Decisions. There are 9,496 keep-or-skip checks per query instead of 151,936.</li>
+			</ul>
+			<p>
+				The price is scoring tokens that were already ruled out. In the example, three tokens needed a
+				real score and twelve got one. Sixteen was a design choice. Other block sizes were not benchmarked.
 			</p>
 
 			<h2>The same kernel on a search problem</h2>
@@ -491,6 +497,7 @@ const pageDescription =
 	.tp-controls input { flex: 1 1 10rem; min-width: 0; accent-color: var(--orange); }
 	.tp-controls button { font: inherit; font-size: 0.9rem; padding: 0.35rem 0.9rem; border: 1px solid var(--ink); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
 	.tp-controls button:hover { background: var(--ink); color: var(--paper-soft); }
+	.tp-controls .tp-auto { margin-left: auto; min-width: 4.4rem; border-color: #aaa396; color: #454b55; }
 	.tp-controls :focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
 	#tp-plot { display: block; width: 100%; height: 260px; margin: 0.8rem 0 0.4rem; }
 	#tp-plot .out { stroke: #aaa396; fill: #aaa396; }
@@ -680,7 +687,6 @@ const pageDescription =
 	let raceTimers: number[] = [];
 	let raceFrame = 0;
 	function race() {
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		raceTimers.forEach(clearTimeout);
 		cancelAnimationFrame(raceFrame);
 		raceTimers = [];
@@ -690,7 +696,7 @@ const pageDescription =
 			b.style.transform = 'scaleX(0)';
 		});
 		$('tp-r-win').classList.remove('win');
-		void $('tp-r-go').offsetWidth;
+		void $('tp-r-ta').offsetWidth;
 		const grow = (b: HTMLElement, at: number, ms: number) =>
 			raceTimers.push(window.setTimeout(() => {
 				b.style.transition = `transform ${ms}ms linear`;
@@ -710,13 +716,6 @@ const pageDescription =
 		tick();
 	}
 	$('tp-r-win').classList.add('win');
-	$('tp-r-go').addEventListener('click', race);
-	const seen = new IntersectionObserver((entries) => {
-		if (!entries[0].isIntersecting) return;
-		seen.disconnect();
-		race();
-	}, { threshold: 0.6 });
-	seen.observe(document.querySelector('.tp-race')!);
 
 	// One round of speculative decoding, step by step.
 	const DRAFT = ['four', '.', 'So'];
@@ -852,4 +851,56 @@ const pageDescription =
 	newQuery();
 	drawAngle();
 	drawSpeed();
+
+	// Every panel plays by itself while it is on screen, until it is paused or its controls are touched.
+	// With reduced motion requested, panels start paused.
+	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const readMs = (text: string) => 1400 + text.length * 32;
+	const slide = (id: string) => $(id) as HTMLInputElement;
+	function autoplay(name: string, step: () => number, controls: string[] = []) {
+		const btn = $(`tp-auto-${name}`);
+		const panel = btn.closest('.tp-panel')!;
+		const live = [...panel.querySelectorAll('[aria-live]')];
+		let paused = still, visible = false, timer = 0;
+		const tick = () => { timer = window.setTimeout(tick, step()); };
+		const sync = () => {
+			btn.textContent = paused ? 'Play' : 'Pause';
+			live.forEach((el) => el.setAttribute('aria-live', paused ? 'polite' : 'off'));
+			clearTimeout(timer);
+			if (!paused && visible && !document.hidden) timer = window.setTimeout(tick, 700);
+		};
+		btn.addEventListener('click', () => { paused = !paused; sync(); });
+		controls.forEach((id) => $(id).addEventListener($(id).tagName === 'INPUT' ? 'input' : 'click', () => { paused = true; sync(); }));
+		document.addEventListener('visibilitychange', sync);
+		new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; sync(); }, { threshold: 0.35 }).observe(panel);
+		sync();
+	}
+	const cycle = (id: string, redraw: () => void, hold: number[]) => () => {
+		const el = slide(id), i = (Number(el.value) - Number(el.min) + 1) % (Number(el.max) - Number(el.min) + 1);
+		el.value = String(i + Number(el.min));
+		redraw();
+		return hold.includes(i) ? 2600 : 1500;
+	};
+	autoplay('race', () => { race(); return FULL_MS + 2600; });
+	const BITS_SEQ = [4, 4, 2, 2, 2, 8, 8];
+	let bitsAt = 0;
+	autoplay('bits', () => {
+		bitsAt = (bitsAt + 1) % BITS_SEQ.length;
+		slide('tp-bits').value = String(BITS_SEQ[bitsAt]);
+		newQuery();
+		return 2400;
+	}, ['tp-bits', 'tp-new']);
+	let angleDir = 1;
+	autoplay('angle', () => {
+		const el = slide('tp-angle');
+		const deg = Math.max(0, Math.min(180, Number(el.value) + 2 * angleDir));
+		if (deg === 0 || deg === 180) angleDir = -angleDir;
+		el.value = String(deg);
+		drawAngle();
+		return deg === 0 || deg === 180 ? 1000 : 45;
+	}, ['tp-angle']);
+	autoplay('speed', cycle('tp-speed', drawSpeed, [3, 7]), ['tp-speed']);
+	autoplay('spec', () => { specStep = (specStep + 1) % 6; drawSpec(); return readMs(SPEC_TEXT[specStep]); }, ['tp-sp-next']);
+	autoplay('batch', cycle('tp-batch', drawBatch, [10]), ['tp-batch']);
+	autoplay('blk', () => { blkStep = (blkStep + 1) % 6; drawBlk(); return readMs(BLK_TEXT[blkStep]); }, ['tp-blk-next']);
 </script>

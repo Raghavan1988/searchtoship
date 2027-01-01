@@ -56,17 +56,17 @@ const pageDescription =
 				<div class="tp-funnel">
 					<h3>Search and recsys</h3>
 					<div class="tp-stage" style="width:100%">All candidates</div>
-					<p>lightweight ranker</p>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>lightweight ranker</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
 					<div class="tp-stage tp-mid" style="width:58%">Shortlist</div>
-					<p>expensive ranker</p>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>expensive ranker</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
 					<div class="tp-stage tp-end" style="width:32%">Top 10</div>
 				</div>
 				<div class="tp-funnel">
 					<h3>LLM output head</h3>
 					<div class="tp-stage" style="width:100%">151,936 tokens</div>
-					<p>4-bit score</p>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>4-bit score</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
 					<div class="tp-stage tp-mid" style="width:58%">~180 tokens on average</div>
-					<p>full-precision score</p>
+					<p class="tp-step"><svg class="tp-arrow tp-a1" viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0v8"></path></svg><span>full-precision score</span><svg class="tp-arrow tp-a2" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0v13M1.5 8.5 6 13.5l4.5-5"></path></svg></p>
 					<div class="tp-stage tp-end" style="width:32%">1 token</div>
 				</div>
 			</div>
@@ -421,6 +421,10 @@ const pageDescription =
 	.tp-funnel { text-align: center; }
 	.tp-funnel h3 { font-size: 1rem; margin: 0 0 0.6rem; }
 	.tp .tp-funnel p { font-size: 0.85rem; color: var(--muted); margin: 0.2rem 0; }
+	.tp-arrow { display: block; margin: 0 auto; width: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+	.tp-a1 { height: 8px; margin-bottom: 0.1rem; }
+	.tp-a2 { height: 15px; margin-top: 0.1rem; }
+	.tp-step span { display: block; }
 	.tp-stage { margin: 0 auto; padding: 0.45rem 0.3rem; border-radius: 6px; background: var(--line); font-size: 0.88rem; line-height: 1.3; min-width: 6.2rem; }
 	.tp-stage.tp-mid { background: #f3cdb5; }
 	.tp-stage.tp-end { background: #a9e3cd; font-weight: 700; }

@@ -195,9 +195,13 @@ const pageDescription =
 			</div>
 			<p>
 				The kernel never learns the angle, since computing it costs as much as the exact score. It needs
-				only the two lengths. ‖e‖ is one stored number per row, written when the copy is made, and ‖x‖ is
-				computed once per token. Assuming the worst angle for every row is pessimistic. At 4 bits it still
-				rules out all but about 180 of the 151,936 tokens on average.
+				only lengths. It stores 20 small numbers per row, one for each group of 128 dimensions, written
+				when the copy is made, and measures the query the same way once per token. The inequality is
+				applied group by group, which gives a tighter range than one bound over the whole row.
+			</p>
+			<p>
+				Assuming the worst angle every time is pessimistic. At 4 bits it still rules out all but about
+				180 of the 151,936 tokens on average.
 			</p>
 
 			<h2>3× in the kernel, 5.6% in the server</h2>

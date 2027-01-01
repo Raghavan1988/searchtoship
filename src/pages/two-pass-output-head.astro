@@ -61,7 +61,7 @@ const pageDescription =
 					<h3>LLM output head</h3>
 					<div class="tp-stage" style="width:100%">151,936 tokens</div>
 					<p>4-bit score</p>
-					<div class="tp-stage tp-mid" style="width:58%">~180 tokens</div>
+					<div class="tp-stage tp-mid" style="width:58%">~180 tokens on average</div>
 					<p>full-precision score</p>
 					<div class="tp-stage tp-end" style="width:32%">1 token</div>
 				</div>
@@ -110,7 +110,7 @@ const pageDescription =
 				</p>
 			</div>
 			<p>
-				On the real head, the second read touches about 180 rows out of 151,936. The copy is not free. It sits in memory next to the original, which is still needed for the second
+				On the real head, the second read touches about 180 rows on average, out of 151,936. The copy is not free. It sits in memory next to the original, which is still needed for the second
 				pass, and on this GPU that cost vLLM 4.8% of its KV-cache space.
 			</p>
 
@@ -197,7 +197,7 @@ const pageDescription =
 				The kernel never learns the angle, since computing it costs as much as the exact score. It needs
 				only the two lengths. ‖e‖ is one stored number per row, written when the copy is made, and ‖x‖ is
 				computed once per token. Assuming the worst angle for every row is pessimistic. At 4 bits it still
-				rules out all but about 180 of the 151,936 tokens.
+				rules out all but about 180 of the 151,936 tokens on average.
 			</p>
 
 			<h2>3× in the kernel, 5.6% in the server</h2>

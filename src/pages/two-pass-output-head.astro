@@ -106,7 +106,7 @@ const pageDescription =
 					<button id="tp-r-go" type="button">Play again</button>
 				</div>
 				<p class="tp-cap">
-					Ten made-up rows stand in for 151,936. The times and megabytes are measured on Qwen3-4B.
+					Ten made-up rows stand in for 151,936. The times and megabytes are measured on Qwen3-4B at batch 1.
 				</p>
 			</div>
 			<p>
@@ -206,8 +206,8 @@ const pageDescription =
 
 			<h2>3× in the kernel, 5.6% in the server</h2>
 			<p>
-				On hidden states captured from Qwen3-4B, the two-pass head takes 0.43 ms where the stock head takes
-				1.47 ms. Across batch sizes 1 to 16 it is 3.0–3.4× faster.
+				On hidden states captured from Qwen3-4B, at batch 8, the two-pass head takes 0.48 ms where the
+				stock head takes 1.44 ms, which is 3.0×. The ratio is 3.4× at batch 1 and still 3.0× at batch 16.
 			</p>
 			<p>
 				Inside vLLM, time per output token went from 17.04 to 16.08 ms, which is 5.6%. This is Amdahl's

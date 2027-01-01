@@ -115,8 +115,13 @@ const pageDescription =
 				</p>
 			</div>
 			<p>
-				On the real head, the second read touches about 180 rows on average, out of 151,936. The copy is not free. It sits in memory next to the original, which is still needed for the second
-				pass, and on this GPU that cost vLLM 4.8% of its KV-cache space.
+				On the real head, the second read touches about 180 rows on average, out of 151,936.
+			</p>
+			<p>
+				The copy is not free. It takes 205 MB of extra GPU memory, since the original weights are still
+				needed for the second pass. That memory comes at the expense of the space vLLM allocates to its
+				KV cache, the working memory for requests in flight. On this GPU the cache had room for 30,208
+				tokens of context instead of 31,744.
 			</p>
 
 			<h2>The rule, on four candidates</h2>
